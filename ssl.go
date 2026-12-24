@@ -164,12 +164,19 @@ func (a *app) certbotIssue(ctx context.Context, site *Website, email string) (ce
 	if err := os.MkdirAll(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755); err != nil {
 		return "", "", err
 	}
-	args := []string{
-		"certonly", "--webroot", "-w", docRoot,
-		"-d", site.Domain, "-d", "www." + site.Domain,
-		"--cert-name", site.Domain,
-		"--non-interactive", "--agree-tos", "--keep-until-expiring",
+	// Include www only when it resolves to the same IPs as the domain;
+	// a stale www record elsewhere must not fail the whole certificate.
+	domains := []string{site.Domain}
+	if sameResolvedIPs(site.Domain, "www."+site.Domain) {
+		domains = append(domains, "www."+site.Domain)
 	}
+	args := []string{"certonly", "--webroot", "-w", docRoot}
+	for _, d := range domains {
+		args = append(args, "-d", d)
+	}
+	args = append(args,
+		"--cert-name", site.Domain,
+		"--non-interactive", "--agree-tos", "--keep-until-expiring")
 	if email != "" {
 		args = append(args, "-m", email)
 	} else {
@@ -513,4 +520,21 @@ func onOff(b bool) string {
 		return "enabled"
 	}
 	return "disabled"
+}
+
+// sameResolvedIPs reports whether two hostnames resolve to a common IP.
+func sameResolvedIPs(a, b string) bool {
+	ipsA, errA := net.LookupIP(a)
+	ipsB, errB := net.LookupIP(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	for _, x := range ipsA {
+		for _, y := range ipsB {
+			if x.Equal(y) {
+				return true
+			}
+		}
+	}
+	return false
 }

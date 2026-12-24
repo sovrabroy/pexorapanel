@@ -298,7 +298,7 @@ echo "Successfully received certificate."
 		t.Fatalf("cert view wrong: %v", cert)
 	}
 	log := readStubLog(t)
-	for _, want := range []string{"certonly --webroot", "-d example.com", "-d www.example.com",
+	for _, want := range []string{"certonly --webroot", "-d example.com", "-d example.com --cert-name",
 		"--cert-name example.com", "-m admin@example.com", "--agree-tos"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("certbot argv missing %q; log: %s", want, log)

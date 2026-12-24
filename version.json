@@ -1,6 +1,6 @@
 {
-  "version": "1.3.2",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.2",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.2/pexorapanel-v1.3.2-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.3.2 \u2014 AlmaLinux PHP-FPM fix: pool user/listen owner nginx (not www-data), Remi php83 pool dir + binary + service names, /run/php socket dir. Fixes 502 on added websites."
+  "version": "1.3.3",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.3",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.3/pexorapanel-v1.3.3-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.3.3 \u2014 SSL: www included only when it resolves to this server (stale www DNS no longer fails certbot), ACME challenge location in vhost; AlmaLinux PHP-FPM 502 fix."
 }

@@ -500,6 +500,11 @@ func nginxVhostSuspended(w *Website, docRoot string, suspended bool) string {
     access_log /var/log/nginx/%s.access.log;
     error_log  /var/log/nginx/%s.error.log;
 
+    location /.well-known/acme-challenge/ {
+        root %s;
+        try_files $uri =404;
+    }
+
     location / {
         try_files $uri $uri/ /index.php?$args;
     }
@@ -514,7 +519,7 @@ func nginxVhostSuspended(w *Website, docRoot string, suspended bool) string {
     location ~ /\.(?!well-known).* {
         deny all;
     }
-`, root, w.Domain, w.Domain, w.PHPVersion, w.Domain, poolSocketPath(w)) + renderSiteExtras(w, docRoot)
+`, root, w.Domain, w.Domain, docRoot, w.PHPVersion, w.Domain, poolSocketPath(w)) + renderSiteExtras(w, docRoot)
 	if w.ProxyPort > 0 {
 		body = fmt.Sprintf(`    access_log /var/log/nginx/%s.access.log;
     error_log  /var/log/nginx/%s.error.log;
