@@ -361,7 +361,7 @@ if [ "$DRY_RUN" -eq 0 ]; then
     touch /etc/opendkim/KeyTable /etc/opendkim/SigningTable /etc/opendkim/TrustedHosts
     grep -qx '127.0.0.1' /etc/opendkim/TrustedHosts || echo '127.0.0.1' >> /etc/opendkim/TrustedHosts
     grep -qx 'localhost' /etc/opendkim/TrustedHosts || echo 'localhost' >> /etc/opendkim/TrustedHosts
-    if [ ! -f /etc/opendkim.conf ] || ! grep -q 'KeyTable' /etc/opendkim.conf; then
+    if [ ! -f /etc/opendkim.conf ] || ! grep -q 'KeyTable' /etc/opendkim.conf || grep -q 'default.private' /etc/opendkim.conf; then
       cat > /etc/opendkim.conf <<'EOF'
 Syslog yes
 SyslogSuccess yes
