@@ -359,6 +359,40 @@ EOF
     rm -rf "$PMA_TMP"
   fi
 fi
+# Roundcube: distro package if present, else official tarball + SQLite.
+if [ "$WITH_WEBMAIL" -eq 1 ] && [ ! -d /usr/share/roundcubemail ] && [ ! -d /usr/share/roundcube ]; then
+  log "Installing Roundcube webmail from official tarball"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] download Roundcube complete tarball to /usr/share/roundcubemail with SQLite config"
+  else
+    RC_TMP="$(mktemp -d)"
+    if curl -fsSL -o "$RC_TMP/rc.tar.gz" \
+        "https://github.com/roundcube/roundcubemail/releases/download/1.6.11/roundcubemail-1.6.11-complete.tar.gz"; then
+      mkdir -p /usr/share/roundcubemail
+      tar -xzf "$RC_TMP/rc.tar.gz" -C /usr/share/roundcubemail --strip-components=1
+      mkdir -p "$DATA_DIR/roundcube" /usr/share/roundcubemail/temp /usr/share/roundcubemail/logs
+      DES_KEY="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-24)"
+      cat > /usr/share/roundcubemail/config/config.inc.php <<EOF
+<?php
+\$config['db_dsnw'] = 'sqlite:///$DATA_DIR/roundcube/roundcube.db?mode=0640';
+\$config['imap_host'] = 'localhost:143';
+\$config['smtp_host'] = 'localhost:587';
+\$config['support_url'] = '';
+\$config['des_key'] = '$DES_KEY';
+\$config['plugins'] = ['archive', 'zipdownload'];
+\$config['skin'] = 'elastic';
+EOF
+      chown -R nginx:nginx /usr/share/roundcubemail "$DATA_DIR/roundcube" 2>/dev/null || \
+        chown -R www-data:www-data /usr/share/roundcubemail "$DATA_DIR/roundcube" 2>/dev/null || true
+      # Initialise SQLite schema if php sqlite is available.
+      php -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
+      chown -R nginx:nginx "$DATA_DIR/roundcube" 2>/dev/null || true
+    else
+      echo "WARNING: Roundcube download failed — check internet/DNS."
+    fi
+    rm -rf "$RC_TMP"
+  fi
+fi
 # Tools nginx vhost: /phpmyadmin and /webmail on port 2086 (HTTPS).
 log "Configuring phpMyAdmin/webmail tools server on port $TOOLS_PORT"
 if [ "$DRY_RUN" -eq 1 ]; then

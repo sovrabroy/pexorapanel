@@ -390,35 +390,79 @@ async function screenFiles() {
     const path = b.dataset.edit;
     try {
       const d = await api(`/api/files/content?site=${fileSite}&path=${encodeURIComponent(path)}`);
-      openModal(`<h2>✏️ ${esc(path)}</h2>
-        <p class="muted small">${fmtBytes(d.size)} · Ctrl+S to save</p>
-        <textarea id="editorArea" class="editor" spellcheck="false"></textarea>
-        <div class="modal-actions">
-          <span class="muted small" id="editorStatus" style="margin-right:auto"></span>
-          <button class="btn" id="mCancel">Close</button>
-          <button class="btn primary" id="mSave">Save</button></div>`, true);
-      const area = $("#editorArea");
+      // cPanel-style full-screen Code Editor: line numbers, toolbar, status bar.
+      const overlay = document.createElement("div");
+      overlay.className = "code-editor";
+      overlay.innerHTML = `
+        <div class="ce-head">
+          <span class="ce-title">✏️ ${esc(path)}</span>
+          <span class="ce-meta">${fmtBytes(d.size)}</span>
+          <span style="flex:1"></span>
+          <button class="btn small" id="ceWrap">Wrap: off</button>
+          <button class="btn small" id="ceReload">Reload</button>
+          <button class="btn small primary" id="ceSave">💾 Save</button>
+          <button class="btn small" id="ceClose">✕ Close</button>
+        </div>
+        <div class="ce-body">
+          <pre class="ce-gutter" id="ceGutter">1</pre>
+          <textarea id="ceArea" class="ce-area" spellcheck="false" wrap="off"></textarea>
+        </div>
+        <div class="ce-status"><span id="cePos">Line 1, Col 1</span>
+          <span id="ceInfo"></span><span style="flex:1"></span>
+          <span>Ctrl+S save · Tab indent · Esc close</span></div>`;
+      document.body.appendChild(overlay);
+      const area = overlay.querySelector("#ceArea");
+      const gutter = overlay.querySelector("#ceGutter");
       area.value = d.content;
-      area.focus();
+      let dirty = false;
+      const refresh = () => {
+        const lines = area.value.split("\n").length;
+        gutter.textContent = Array.from({length: lines}, (_, i) => i + 1).join("\n");
+        gutter.scrollTop = area.scrollTop;
+        const upto = area.value.slice(0, area.selectionStart);
+        const line = upto.split("\n").length;
+        const col = upto.length - upto.lastIndexOf("\n");
+        overlay.querySelector("#cePos").textContent = `Line ${line}, Col ${col}`;
+        overlay.querySelector("#ceInfo").textContent =
+          `${lines} lines · ${area.value.length} chars${dirty ? " · ● unsaved" : ""}`;
+      };
+      const close = () => {
+        if (dirty && !confirm("Unsaved changes — close anyway?")) return;
+        overlay.remove(); screenFiles();
+      };
       const save = async () => {
-        $("#editorStatus").textContent = "Saving…";
+        overlay.querySelector("#ceInfo").textContent = "Saving…";
         try {
           const r = await api("/api/files/content", { method: "PUT",
             body: { site: fileSite, path, content: area.value } });
-          $("#editorStatus").textContent = "Saved ✓ " + fmtBytes(r.size);
-          toast("Saved " + path);
-        } catch (e) { $("#editorStatus").textContent = e.message; }
+          dirty = false; refresh();
+          toast("Saved " + path + " (" + fmtBytes(r.size) + ")");
+        } catch (e) { overlay.querySelector("#ceInfo").textContent = e.message; }
       };
-      $("#mSave").onclick = save;
+      area.oninput = () => { dirty = true; refresh(); };
+      area.onscroll = () => { gutter.scrollTop = area.scrollTop; };
+      area.onkeyup = refresh; area.onclick = refresh;
       area.onkeydown = e => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+        if (e.key === "Escape") close();
         if (e.key === "Tab") {
           e.preventDefault();
-          const st = area.selectionStart;
-          area.setRangeText("  ", st, area.selectionEnd, "end");
+          area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end");
+          dirty = true; refresh();
         }
       };
-      $("#mCancel").onclick = () => { closeModal(); screenFiles(); };
+      overlay.querySelector("#ceSave").onclick = save;
+      overlay.querySelector("#ceClose").onclick = close;
+      overlay.querySelector("#ceReload").onclick = async () => {
+        const nd = await api(`/api/files/content?site=${fileSite}&path=${encodeURIComponent(path)}`);
+        area.value = nd.content; dirty = false; refresh();
+      };
+      overlay.querySelector("#ceWrap").onclick = e => {
+        const on = area.wrap === "off";
+        area.wrap = on ? "soft" : "off";
+        e.target.textContent = "Wrap: " + (on ? "on" : "off");
+      };
+      refresh(); area.focus();
     } catch (e) { toast(e.message); }
   });
   document.querySelectorAll("[data-extract]").forEach(b => b.onclick = () => {
