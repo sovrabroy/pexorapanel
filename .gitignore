@@ -1,0 +1,9 @@
+data/
+*.log
+pexorapanel
+pexorapanel-linux-amd64
+.env
+.env.*
+*.tar.gz
+*.zip
+.DS_Store
