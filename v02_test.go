@@ -219,7 +219,7 @@ func TestVhostHTTPSRendering(t *testing.T) {
 	site.SSLCertPath = "/etc/letsencrypt/live/example.com/fullchain.pem"
 	site.SSLKeyPath = "/etc/letsencrypt/live/example.com/privkey.pem"
 	https := nginxVhost(site, "/data/websites/example.com/public_html")
-	for _, want := range []string{"listen 443 ssl;", "return 301 https://$host$request_uri;",
+	for _, want := range []string{"listen 443 ssl http2;", "return 301 https://$host$request_uri;",
 		"ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;",
 		"/.well-known/acme-challenge/", "ssl_protocols TLSv1.2 TLSv1.3;"} {
 		if !strings.Contains(https, want) {
@@ -313,7 +313,7 @@ echo "Successfully received certificate."
 		t.Fatalf("force https: code=%d resp=%v", code, resp)
 	}
 	vhost, _ := os.ReadFile(filepath.Join(a.cfg.dataDir, "nginx", "example.com.conf"))
-	if !strings.Contains(string(vhost), "listen 443 ssl;") ||
+	if !strings.Contains(string(vhost), "listen 443 ssl http2;") ||
 		!strings.Contains(string(vhost), "return 301 https://") {
 		t.Fatalf("vhost not HTTPS:\n%s", vhost)
 	}
