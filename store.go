@@ -557,9 +557,8 @@ func nginxVhostSuspended(w *Website, docRoot string, suspended bool) string {
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
     server_name %s www.%s;
 
     ssl_certificate     %s;

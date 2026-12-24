@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.0",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.0/pexorapanel-v1.4.0-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.4.0 \u2014 WHM-style admin home (top info bar, next steps, favorites, tools, statistics, restart services), cPanel-style webmail auto-login, mail stack wired, HTTPS whenever cert exists."
+  "version": "1.4.1",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.1",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.1/pexorapanel-v1.4.1-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.4.1 \u2014 nginx 1.20 http2 syntax fix, OpenDKIM default config replacement."
 }
