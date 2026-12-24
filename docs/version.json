@@ -1,6 +1,6 @@
 {
-  "version": "1.3.4",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.4",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.4/pexorapanel-v1.3.4-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.3.4 \u2014 docroot permissions fix: data dir 751 so nginx/PHP-FPM can traverse (fixes site 404 and ACME challenge 404 on SSL issue)."
+  "version": "1.3.5",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.5",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.5/pexorapanel-v1.3.5-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.3.5 \u2014 service repair: stale distro php-fpm pool cleanup, OpenDKIM config/tables/socket so both start active; docroot permission + SSL www fixes."
 }

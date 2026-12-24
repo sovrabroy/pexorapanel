@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.4/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.5/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -333,6 +333,43 @@ fi
 run systemctl daemon-reload
 run systemctl enable pexorapanel
 run systemctl restart pexorapanel
+
+# --- Service repair: stale distro php-fpm pool + OpenDKIM config ---
+if [ "$DRY_RUN" -eq 0 ]; then
+  # Old panel versions wrote pools into distro /etc/php-fpm.d with a
+  # www-data user (invalid on Alma) — that breaks php-fpm. Remove them;
+  # current pools live in the Remi dirs.
+  if [ -d /etc/opt/remi ]; then
+    rm -f /etc/php-fpm.d/pexora-*.conf 2>/dev/null || true
+  fi
+  systemctl restart php-fpm 2>/dev/null || true
+  # OpenDKIM needs a valid config + tables + socket dir or it fails.
+  if command -v opendkim >/dev/null 2>&1; then
+    mkdir -p /etc/opendkim/keys /run/opendkim
+    touch /etc/opendkim/KeyTable /etc/opendkim/SigningTable /etc/opendkim/TrustedHosts
+    grep -qx '127.0.0.1' /etc/opendkim/TrustedHosts || echo '127.0.0.1' >> /etc/opendkim/TrustedHosts
+    grep -qx 'localhost' /etc/opendkim/TrustedHosts || echo 'localhost' >> /etc/opendkim/TrustedHosts
+    if [ ! -f /etc/opendkim.conf ] || ! grep -q 'KeyTable' /etc/opendkim.conf; then
+      cat > /etc/opendkim.conf <<'EOF'
+Syslog yes
+UMask 002
+Socket inet:8891@localhost
+PidFile /run/opendkim/opendkim.pid
+Mode sv
+Canonicalization relaxed/simple
+KeyTable /etc/opendkim/KeyTable
+SigningTable refile:/etc/opendkim/SigningTable
+ExternalIgnoreList /etc/opendkim/TrustedHosts
+InternalHosts /etc/opendkim/TrustedHosts
+OversignHeaders From
+EOF
+    fi
+    chown -R opendkim:opendkim /etc/opendkim /run/opendkim 2>/dev/null || true
+    chmod 750 /etc/opendkim/keys 2>/dev/null || true
+    systemctl enable opendkim 2>/dev/null || true
+    systemctl restart opendkim 2>/dev/null || true
+  fi
+fi
 
 # --- phpMyAdmin + webmail tools server (https://<ip>:2086) ---
 # phpMyAdmin: distro package if present, else official tarball.
