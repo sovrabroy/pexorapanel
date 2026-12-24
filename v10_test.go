@@ -22,10 +22,10 @@ func TestDNSValidationZoneAndImport(t *testing.T) {
 		{Name: "@", Type: "A", Value: "999.1.1.1"},
 		{Name: "@", Type: "AAAA", Value: "1.2.3.4"},
 		{Name: "www", Type: "CNAME", Value: "not a host"},
-		{Name: "@", Type: "MX", Value: "mail", Priority: 10},
+		{Name: "@", Type: "MX", Value: "not a host", Priority: 10},
 		{Name: "@", Type: "TXT", Value: "line1\nline2"},
 		{Name: "bad name!", Type: "A", Value: "1.2.3.4"},
-		{Name: "@", Type: "A", Value: "1.2.3.4", TTL: 10},
+		{Name: "@", Type: "A", Value: "1.2.3.4", TTL: -5},
 		{Name: "_sip._tcp", Type: "SRV", Value: "10 5 5060"},
 	}
 	for _, r := range bad {

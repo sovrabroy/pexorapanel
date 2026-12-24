@@ -532,9 +532,9 @@ func (a *app) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, target)
 }
 
-// --- File editor (v1.1): read/write text files up to 1 MB ---
+// --- File editor (v1.1): read/write text files up to 16 MB ---
 
-const maxEditBytes = 1 << 20
+const maxEditBytes = 16 << 20
 
 func (a *app) handleReadFileContent(w http.ResponseWriter, r *http.Request) {
 	_, docRoot, ok := a.siteFromQuery(w, r)
@@ -552,7 +552,7 @@ func (a *app) handleReadFileContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if info.Size() > maxEditBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "file is larger than 1 MB — download it to edit")
+		writeError(w, http.StatusRequestEntityTooLarge, "file is larger than 16 MB — download it to edit")
 		return
 	}
 	data, err := os.ReadFile(target)
@@ -577,13 +577,13 @@ func (a *app) handleWriteFileContent(w http.ResponseWriter, r *http.Request) {
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 	if len(body.Content) > maxEditBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "content is larger than 1 MB")
+		writeError(w, http.StatusRequestEntityTooLarge, "content is larger than 16 MB")
 		return
 	}
 	site := a.websiteFor(r, body.Site)

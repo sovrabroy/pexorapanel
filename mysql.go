@@ -216,19 +216,19 @@ func (c mysqlClient) status(ctx context.Context) (bool, string) {
 	return true, version
 }
 
-func (a *app) phpMyAdminInfo() map[string]any {
+func (a *app) phpMyAdminInfo(r *http.Request) map[string]any {
 	if a.cfg.phpMyAdminURL != "" {
 		return map[string]any{"installed": true, "url": a.cfg.phpMyAdminURL,
 			"note": "configured via PEXORA_PHPMYADMIN_URL"}
 	}
 	for _, dir := range []string{"/usr/share/phpmyadmin", "/usr/share/phpMyAdmin"} {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return map[string]any{"installed": true, "url": "/phpmyadmin",
-				"note": "found at " + dir + " (served at /phpmyadmin if your nginx config includes it)"}
+			return map[string]any{"installed": true, "url": toolsURL(r, "/phpmyadmin"),
+				"note": "phpMyAdmin (sign in with a database user)"}
 		}
 	}
 	return map[string]any{"installed": false, "url": "",
-		"note": "phpMyAdmin is not installed — re-run install.sh with --with-phpmyadmin, or set PEXORA_PHPMYADMIN_URL"}
+		"note": "phpMyAdmin is not installed — re-run the one-click installer to add it automatically"}
 }
 
 // --- Ownership records (v0.3) ---
@@ -333,7 +333,7 @@ func (a *app) handleDatabasesStatus(w http.ResponseWriter, r *http.Request) {
 		"ok": true, "available": ok, "detail": detail,
 		"host": emptyOr(c.host, "localhost"), "port": emptyOr(c.port, "3306"),
 		"socket": c.socket, "adminUser": c.adminUser,
-		"phpmyadmin": a.phpMyAdminInfo(),
+		"phpmyadmin": a.phpMyAdminInfo(r),
 		"databases":  []any{}, "users": []any{}, "grants": []any{},
 	}
 	if !ok {

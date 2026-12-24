@@ -285,19 +285,19 @@ func (a *app) regenerateMailConfig() (bool, string) {
 	return true, "mail config applied to Postfix/Dovecot and services reloaded"
 }
 
-func (a *app) webmailInfo() map[string]any {
+func (a *app) webmailInfo(r *http.Request) map[string]any {
 	if a.cfg.webmailURL != "" {
 		return map[string]any{"installed": true, "url": a.cfg.webmailURL,
 			"note": "configured via PEXORA_WEBMAIL_URL"}
 	}
-	for _, dir := range []string{"/usr/share/roundcube", "/var/lib/roundcube", "/usr/share/webmail"} {
+	for _, dir := range []string{"/usr/share/roundcubemail", "/usr/share/roundcube", "/var/lib/roundcube", "/usr/share/webmail"} {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return map[string]any{"installed": true, "url": "/webmail",
-				"note": "Roundcube found at " + dir + " (served at /webmail if your nginx config includes it)"}
+			return map[string]any{"installed": true, "url": toolsURL(r, "/webmail"),
+				"note": "Roundcube webmail"}
 		}
 	}
 	return map[string]any{"installed": false, "url": "",
-		"note": "Webmail (Roundcube) is not installed — re-run install.sh with --with-webmail, or set PEXORA_WEBMAIL_URL"}
+		"note": "Webmail (Roundcube) is not installed — re-run the one-click installer to add it automatically"}
 }
 
 // --- HTTP handlers ---
@@ -347,7 +347,7 @@ func (a *app) handleMailStatus(w http.ResponseWriter, r *http.Request) {
 	stack := mailStackStatus()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "mailboxes": mailboxes, "forwarders": forwarders,
-		"domains": domainList, "stack": stack, "webmail": a.webmailInfo(),
+		"domains": domainList, "stack": stack, "webmail": a.webmailInfo(r),
 		"applyMail": a.cfg.applyMail,
 		"stackNote": mailStackNote(stack),
 	})

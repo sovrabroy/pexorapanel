@@ -35,8 +35,8 @@ func validateDNSRecord(zoneDomain string, r *DNSRecord) error {
 	if r.TTL == 0 {
 		r.TTL = 3600
 	}
-	if r.TTL < 60 || r.TTL > 86400 {
-		return fmt.Errorf("TTL must be between 60 and 86400")
+	if r.TTL < 1 || r.TTL > 604800 {
+		return fmt.Errorf("TTL must be between 1 and 604800")
 	}
 	// Name: @, *, or labels (allow _dmarc, pexora._domainkey, _service._tcp)
 	if r.Name != "@" && r.Name != "*" {
@@ -74,14 +74,19 @@ func validateDNSRecord(zoneDomain string, r *DNSRecord) error {
 			return fmt.Errorf("AAAA record value must be an IPv6 address")
 		}
 	case "CNAME", "NS", "PTR":
+		if !strings.Contains(strings.TrimSuffix(r.Value, "."), ".") {
+			r.Value = strings.TrimSuffix(r.Value, ".") + "." + zoneDomain
+		}
 		if _, err := validateDomain(strings.TrimSuffix(r.Value, ".")); err != nil {
-			// single-label targets like "mail" are not valid FQDNs here
 			return fmt.Errorf("%s value must be a hostname like target.example.com", r.Type)
 		}
 		r.Value = strings.TrimSuffix(strings.ToLower(r.Value), ".") + "."
 	case "MX":
 		if r.Priority < 0 || r.Priority > 65535 {
 			return fmt.Errorf("MX priority must be 0-65535")
+		}
+		if !strings.Contains(strings.TrimSuffix(r.Value, "."), ".") {
+			r.Value = strings.TrimSuffix(r.Value, ".") + "." + zoneDomain
 		}
 		if _, err := validateDomain(strings.TrimSuffix(r.Value, ".")); err != nil {
 			return fmt.Errorf("MX value must be a mail hostname like mail.example.com")

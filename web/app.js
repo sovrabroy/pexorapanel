@@ -1529,6 +1529,7 @@ function dnsRecordModal(rec) {
     <label>Value<input id="mValue" value="${esc(r.value)}"></label>
     <label>Priority (MX only)<input id="mPrio" type="number" value="${r.priority || 10}"></label>
     <label>TTL<input id="mTTL" type="number" value="${r.ttl}"></label>
+    <p class="error" id="mDnsError"></p>
     <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
     <button class="btn primary" id="mSave">Save Record</button></div>`);
   $("#mCancel").onclick = closeModal;
@@ -1540,7 +1541,7 @@ function dnsRecordModal(rec) {
         ? await api(`/api/dns/zones/${dnsDomain}/records/${rec.id}`, {method:"PATCH", body})
         : await api(`/api/dns/zones/${dnsDomain}/records`, {method:"POST", body});
       closeModal(); toast("Record saved. " + res.message); screenDNS();
-    } catch(e) { toast(e.message); } };
+    } catch(e) { $("#mDnsError").textContent = e.message; toast(e.message); } };
 }
 
 // ---------- Migration ----------

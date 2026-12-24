@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# PexoraPanel v1.0 one-click installer — AlmaLinux 9 / Ubuntu 24.04
+# PexoraPanel one-click installer — everything auto-installed — AlmaLinux 9 / Ubuntu 24.04
 # Free panel, no licence, no packages. Usage:
-#   bash install.sh [--dry-run] [--binary /path/to/pexorapanel]
-#                  [--with-phpmyadmin] [--with-webmail] [--with-multiphp]
-#                  [--with-dns] [--with-ftp] [--with-clamav]
-#                  [--with-node [--node-version 22]] [--with-python]
+#   bash install.sh [--dry-run] [--binary /path/to/pexorapanel] [--minimal]
+#   Everything installs automatically: phpMyAdmin, Roundcube webmail,
+#   multi-PHP, BIND DNS, vsftpd FTP, ClamAV, Node.js, Python.
+#   --minimal skips the extras; --without-<name> skips one extra.
 # Environment overrides:
 #   PEXORA_BINARY_URL   URL to download the pexorapanel binary from
 #   PEXORA_ADMIN_USER   admin username (default: admin)
@@ -12,30 +12,39 @@ set -euo pipefail
 
 DRY_RUN=0
 BINARY_SRC=""
-WITH_PHPMYADMIN=0
-WITH_WEBMAIL=0
-WITH_MULTIPHP=0
-WITH_DNS=0
-WITH_FTP=0
-WITH_CLAMAV=0
-WITH_NODE=0
+WITH_PHPMYADMIN=1
+WITH_WEBMAIL=1
+WITH_MULTIPHP=1
+WITH_DNS=1
+WITH_FTP=1
+WITH_CLAMAV=1
+WITH_NODE=1
 NODE_VERSION="22"
-WITH_PYTHON=0
+WITH_PYTHON=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1; shift ;;
     --binary) BINARY_SRC="${2:-}"; shift 2 ;;
     --with-phpmyadmin) WITH_PHPMYADMIN=1; shift ;;
+    --without-phpmyadmin) WITH_PHPMYADMIN=0; shift ;;
     --with-webmail) WITH_WEBMAIL=1; shift ;;
+    --without-webmail) WITH_WEBMAIL=0; shift ;;
     --with-multiphp) WITH_MULTIPHP=1; shift ;;
+    --without-multiphp) WITH_MULTIPHP=0; shift ;;
     --with-dns) WITH_DNS=1; shift ;;
+    --without-dns) WITH_DNS=0; shift ;;
     --with-ftp) WITH_FTP=1; shift ;;
+    --without-ftp) WITH_FTP=0; shift ;;
     --with-clamav) WITH_CLAMAV=1; shift ;;
+    --without-clamav) WITH_CLAMAV=0; shift ;;
     --with-node) WITH_NODE=1; shift ;;
+    --without-node) WITH_NODE=0; shift ;;
     --node-version) NODE_VERSION="${2:-22}"; shift 2 ;;
     --with-python) WITH_PYTHON=1; shift ;;
+    --without-python) WITH_PYTHON=0; shift ;;
+    --minimal) WITH_PHPMYADMIN=0; WITH_WEBMAIL=0; WITH_MULTIPHP=0; WITH_DNS=0; WITH_FTP=0; WITH_CLAMAV=0; WITH_NODE=0; WITH_PYTHON=0; shift ;;
     -h|--help)
-      echo "Usage: bash install.sh [--dry-run] [--binary /path/to/pexorapanel] [--with-phpmyadmin] [--with-webmail] [--with-multiphp] [--with-dns] [--with-ftp] [--with-clamav] [--with-node [--node-version 22]] [--with-python]"
+      echo "Usage: bash install.sh [--dry-run] [--binary /path/to/pexorapanel] [--minimal] [--without-phpmyadmin|webmail|multiphp|dns|ftp|clamav|node|python]  (everything installs by default)"
       exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -48,6 +57,7 @@ BIN_DEST="/usr/local/bin/pexorapanel"
 UNIT_DEST="/etc/systemd/system/pexorapanel.service"
 PORT="2083"
 ADMIN_PORT="2087"
+TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
 BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.2.0/pexorapanel-linux-amd64}"
@@ -121,21 +131,20 @@ if [ "$FAMILY" = "rhel" ]; then
     run dnf install -y roundcubemail || echo "WARNING: Roundcube install failed — panel works without it."
   fi
   if [ "$WITH_MULTIPHP" -eq 1 ]; then
-    # Multiple PHP versions on AlmaLinux need the Remi repo. This is a
-    # third-party repo, so it is ONLY added with --with-multiphp.
-    log "Adding Remi repo for multiple PHP versions (--with-multiphp)"
+    # Multiple PHP versions on AlmaLinux need the Remi repo (auto).
+    log "Adding Remi repo for multiple PHP versions"
     run dnf install -y https://rpms.remirepo.net/enterprise/remi-release-9.rpm || echo "WARNING: Remi repo install failed — single PHP version only."
     run dnf install -y php81-php-fpm php82-php-fpm php83-php-fpm php84-php-fpm || echo "WARNING: multi-PHP install failed — check Remi repo."
     run_sh "systemctl enable --now php81-php-fpm php82-php-fpm php83-php-fpm php84-php-fpm || true"
   else
-    echo "Multi-PHP: distro PHP only. Re-run with --with-multiphp to add Remi repo (php81/82/83/84) — third-party repo, opt-in only."
+    echo "Multi-PHP skipped (--without-multiphp/--minimal): distro PHP only."
   fi
   [ "$WITH_DNS" -eq 1 ] && { run dnf install -y bind bind-utils || echo "WARNING: BIND install failed."; run systemctl enable --now named || true; }
   [ "$WITH_FTP" -eq 1 ] && { run dnf install -y vsftpd || echo "WARNING: vsftpd install failed."; run systemctl enable --now vsftpd || true; }
   [ "$WITH_CLAMAV" -eq 1 ] && { run dnf install -y clamav clamav-update || echo "WARNING: ClamAV install failed."; run_sh "freshclam || true"; }
   if [ "$WITH_NODE" -eq 1 ]; then
-    # NodeSource is a third-party repo — only with --with-node.
-    log "Adding NodeSource repo for Node.js ${NODE_VERSION} LTS (--with-node)"
+    # NodeSource repo for current Node.js LTS (auto).
+    log "Adding NodeSource repo for Node.js ${NODE_VERSION} LTS"
     run_sh "curl -fsSL https://rpm.nodesource.com/setup_${NODE_VERSION}.x | bash -" || echo "WARNING: NodeSource setup failed."
     run dnf install -y nodejs || echo "WARNING: Node.js install failed."
   fi
@@ -152,23 +161,22 @@ else
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y roundcube roundcube-mysql" || echo "WARNING: Roundcube install failed — panel works without it."
   fi
   if [ "$WITH_MULTIPHP" -eq 1 ]; then
-    # Multiple PHP versions on Ubuntu need the ondrej/php PPA. This is a
-    # third-party repo, so it is ONLY added with --with-multiphp.
-    log "Adding ondrej/php PPA for multiple PHP versions (--with-multiphp)"
+    # Multiple PHP versions on Ubuntu need the ondrej/php PPA (auto).
+    log "Adding ondrej/php PPA for multiple PHP versions"
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y software-properties-common"
     run add-apt-repository -y ppa:ondrej/php || echo "WARNING: PPA add failed — single PHP version only."
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get update"
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.1-fpm php8.2-fpm php8.3-fpm php8.4-fpm" || echo "WARNING: multi-PHP install failed — check PPA."
     run_sh "systemctl enable --now php8.1-fpm php8.2-fpm php8.3-fpm php8.4-fpm || true"
   else
-    echo "Multi-PHP: distro PHP only. Re-run with --with-multiphp to add ondrej/php PPA (8.1-8.4) — third-party repo, opt-in only."
+    echo "Multi-PHP skipped (--without-multiphp/--minimal): distro PHP only."
   fi
   [ "$WITH_DNS" -eq 1 ] && { run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y bind9 bind9-utils" || echo "WARNING: BIND install failed."; run systemctl enable --now bind9 || run systemctl enable --now named || true; }
   [ "$WITH_FTP" -eq 1 ] && { run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y vsftpd" || echo "WARNING: vsftpd install failed."; run systemctl enable --now vsftpd || true; }
   [ "$WITH_CLAMAV" -eq 1 ] && { run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y clamav clamav-freshclam" || echo "WARNING: ClamAV install failed."; run_sh "freshclam || true"; }
   if [ "$WITH_NODE" -eq 1 ]; then
-    # NodeSource is a third-party repo — only with --with-node.
-    log "Adding NodeSource repo for Node.js ${NODE_VERSION} LTS (--with-node)"
+    # NodeSource repo for current Node.js LTS (auto).
+    log "Adding NodeSource repo for Node.js ${NODE_VERSION} LTS"
     run_sh "curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash -" || echo "WARNING: NodeSource setup failed."
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs" || echo "WARNING: Node.js install failed."
   fi
@@ -231,24 +239,19 @@ PEXORA_ADDR=:$PORT
 PEXORA_ADMIN_ADDR=:$ADMIN_PORT
 PEXORA_TERMINAL=1
 PEXORA_TLS_SELF_SIGNED=1
-PEXORA_MYSQL_ADMIN_USER=pexorapanel
+PEXORA_MYSQL_ADMIN_USER=root
 PEXORA_MAIL_DIR=$DATA_DIR/mail
 PEXORA_MAIL_UID=5000
-# apply flags (default OFF): generated user plans / PHP pools /
-# crontabs are only applied to the system when these are 1 AND the panel
-# can write system paths (root or a sudoers helper). The panel service
-# runs unprivileged, so leave 0 unless you deliberately grant that.
-PEXORA_APPLY_USERS=0
-PEXORA_APPLY_PHP=0
-PEXORA_APPLY_CRON=0
-PEXORA_CRON_RUN=0
-# v1.0 apply flags (default OFF): DNS zones -> BIND, FTP -> vsftpd,
-# apps -> systemd units. Enable deliberately only with the matching
-# stack installed (--with-dns / --with-ftp / --with-node / --with-python)
-# and panel write access to system paths.
-PEXORA_APPLY_DNS=0
-PEXORA_APPLY_FTP=0
-PEXORA_APPLY_APPS=0
+# Apply flags ON: panel runs as root (WHM-style) and applies user
+# accounts, PHP pools, crontabs, DNS, FTP and app units automatically.
+PEXORA_APPLY_USERS=1
+PEXORA_APPLY_PHP=1
+PEXORA_APPLY_CRON=1
+PEXORA_CRON_RUN=1
+
+PEXORA_APPLY_DNS=1
+PEXORA_APPLY_FTP=1
+PEXORA_APPLY_APPS=1
 EOF
   chown "$PANEL_USER:$PANEL_USER" "$ENV_FILE"
   chmod 600 "$ENV_FILE"
@@ -281,7 +284,7 @@ run chown -R vmail:vmail "$DATA_DIR/mail" || true
 # --- systemd unit ---
 log "Writing systemd unit $UNIT_DEST"
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "[dry-run] write $UNIT_DEST (User=$PANEL_USER, EnvironmentFile=$ENV_FILE, ExecStart=$BIN_DEST)"
+  echo "[dry-run] write $UNIT_DEST (User=root, EnvironmentFile=$ENV_FILE, ExecStart=$BIN_DEST)"
 else
   cat > "$UNIT_DEST" <<EOF
 [Unit]
@@ -290,16 +293,13 @@ After=network.target nginx.service mariadb.service postfix.service dovecot.servi
 
 [Service]
 Type=simple
-User=$PANEL_USER
-Group=$PANEL_USER
+User=root
+Group=root
 EnvironmentFile=$ENV_FILE
 ExecStart=$BIN_DEST
 Restart=on-failure
 RestartSec=3
-NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=full
-ReadWritePaths=$DATA_DIR
 
 [Install]
 WantedBy=multi-user.target
@@ -311,18 +311,122 @@ fi
 if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ] && ! grep -q '^PEXORA_TERMINAL=' "$ENV_FILE"; then
   echo "PEXORA_TERMINAL=1" >> "$ENV_FILE"
 fi
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ]; then
+  sed -i -e 's/^PEXORA_APPLY_USERS=.*/PEXORA_APPLY_USERS=1/' \
+         -e 's/^PEXORA_APPLY_PHP=.*/PEXORA_APPLY_PHP=1/' \
+         -e 's/^PEXORA_APPLY_CRON=.*/PEXORA_APPLY_CRON=1/' \
+         -e 's/^PEXORA_CRON_RUN=.*/PEXORA_CRON_RUN=1/' \
+         -e 's/^PEXORA_APPLY_DNS=.*/PEXORA_APPLY_DNS=1/' \
+         -e 's/^PEXORA_APPLY_FTP=.*/PEXORA_APPLY_FTP=1/' \
+         -e 's/^PEXORA_APPLY_APPS=.*/PEXORA_APPLY_APPS=1/' \
+         -e 's/^PEXORA_MYSQL_ADMIN_USER=.*/PEXORA_MYSQL_ADMIN_USER=root/' "$ENV_FILE"
+fi
 run systemctl daemon-reload
 run systemctl enable pexorapanel
 run systemctl restart pexorapanel
 
+# --- phpMyAdmin + webmail tools server (https://<ip>:2086) ---
+# phpMyAdmin: distro package if present, else official tarball.
+if [ "$WITH_PHPMYADMIN" -eq 1 ] && [ ! -d /usr/share/phpmyadmin ] && [ ! -d /usr/share/phpMyAdmin ]; then
+  log "Installing phpMyAdmin from official tarball"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] download phpMyAdmin latest-all-languages tarball to /usr/share/phpmyadmin"
+  else
+    PMA_TMP="$(mktemp -d)"
+    if curl -fsSL -o "$PMA_TMP/pma.tar.gz" \
+        "https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz"; then
+      mkdir -p /usr/share/phpmyadmin
+      tar -xzf "$PMA_TMP/pma.tar.gz" -C /usr/share/phpmyadmin --strip-components=1
+      BLOWFISH="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+      cat > /usr/share/phpmyadmin/config.inc.php <<EOF
+<?php
+\$cfg['blowfish_secret'] = '$BLOWFISH';
+\$cfg['Servers'][1]['auth_type'] = 'cookie';
+\$cfg['Servers'][1]['host'] = 'localhost';
+\$cfg['Servers'][1]['compress'] = false;
+\$cfg['Servers'][1]['AllowNoPassword'] = false;
+\$cfg['TempDir'] = '/tmp';
+EOF
+      mkdir -p /usr/share/phpmyadmin/tmp
+      chown -R nginx:nginx /usr/share/phpmyadmin 2>/dev/null || \
+        chown -R www-data:www-data /usr/share/phpmyadmin 2>/dev/null || true
+      chmod 640 /usr/share/phpmyadmin/config.inc.php
+    else
+      echo "WARNING: phpMyAdmin download failed — check internet/DNS."
+    fi
+    rm -rf "$PMA_TMP"
+  fi
+fi
+# Tools nginx vhost: /phpmyadmin and /webmail on port 2086 (HTTPS).
+log "Configuring phpMyAdmin/webmail tools server on port $TOOLS_PORT"
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] write /etc/nginx/conf.d/pexorapanel-tools.conf (listen $TOOLS_PORT ssl, /phpmyadmin, /webmail) and reload nginx"
+else
+  mkdir -p "$DATA_DIR/panel-tls"
+  if [ ! -f "$DATA_DIR/panel-tls/panel.crt" ]; then
+    openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+      -keyout "$DATA_DIR/panel-tls/panel.key" -out "$DATA_DIR/panel-tls/panel.crt" \
+      -subj "/CN=pexorapanel" >/dev/null 2>&1 || true
+    chmod 600 "$DATA_DIR/panel-tls/panel.key" 2>/dev/null || true
+  fi
+  PHP_SOCK=""
+  for sock in /run/php-fpm/www.sock /var/run/php-fpm/www.sock /run/php/php8.3-fpm.sock /run/php/php-fpm.sock; do
+    [ -S "$sock" ] && { PHP_SOCK="$sock"; break; }
+  done
+  if [ -n "$PHP_SOCK" ]; then FASTCGI_PASS="unix:$PHP_SOCK"; else FASTCGI_PASS="127.0.0.1:9000"; fi
+  WEBMAIL_ROOT="/usr/share/roundcubemail"
+  [ -d "$WEBMAIL_ROOT" ] || WEBMAIL_ROOT="/usr/share/roundcube"
+  cat > /etc/nginx/conf.d/pexorapanel-tools.conf <<EOF
+server {
+    listen $TOOLS_PORT ssl;
+    server_name _;
+    ssl_certificate $DATA_DIR/panel-tls/panel.crt;
+    ssl_certificate_key $DATA_DIR/panel-tls/panel.key;
+    client_max_body_size 64m;
+    location /phpmyadmin {
+        alias /usr/share/phpmyadmin;
+        index index.php;
+        location ~ ^/phpmyadmin/(.+\.php)\$ {
+            alias /usr/share/phpmyadmin/\$1;
+            fastcgi_pass $FASTCGI_PASS;
+            fastcgi_index index.php;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME \$request_filename;
+        }
+        location ~* ^/phpmyadmin/(.+\.(css|js|png|jpg|gif|svg|ico|woff2?))\$ {
+            alias /usr/share/phpmyadmin/\$1;
+        }
+    }
+    location /webmail {
+        alias $WEBMAIL_ROOT;
+        index index.php;
+        location ~ ^/webmail/(.+\.php)\$ {
+            alias $WEBMAIL_ROOT/\$1;
+            fastcgi_pass $FASTCGI_PASS;
+            fastcgi_index index.php;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME \$request_filename;
+        }
+        location ~* ^/webmail/(.+\.(css|js|png|jpg|gif|svg|ico|woff2?))\$ {
+            alias $WEBMAIL_ROOT/\$1;
+        }
+    }
+    location / { return 302 /phpmyadmin/; }
+}
+EOF
+  nginx -t >/dev/null 2>&1 && systemctl reload nginx || \
+    echo "WARNING: nginx tools vhost failed validation — check /etc/nginx/conf.d/pexorapanel-tools.conf"
+fi
+
 # --- Firewall: open panel port if a firewall is present ---
-log "Opening firewall ports $PORT (user) and $ADMIN_PORT (admin) if firewalld/ufw is present"
+log "Opening firewall ports $PORT (user), $ADMIN_PORT (admin), $TOOLS_PORT (phpMyAdmin/webmail) if firewalld/ufw is present"
 if command -v firewall-cmd >/dev/null 2>&1; then
-  run firewall-cmd --permanent --add-port="${PORT}/tcp" --add-port="${ADMIN_PORT}/tcp" || true
+  run firewall-cmd --permanent --add-port="${PORT}/tcp" --add-port="${ADMIN_PORT}/tcp" --add-port="${TOOLS_PORT}/tcp" || true
   run firewall-cmd --reload || true
 elif command -v ufw >/dev/null 2>&1; then
   run ufw allow "${PORT}/tcp" || true
   run ufw allow "${ADMIN_PORT}/tcp" || true
+  run ufw allow "${TOOLS_PORT}/tcp" || true
 else
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] no firewalld/ufw detected on this machine — would open ${PORT}/tcp and ${ADMIN_PORT}/tcp if present"
@@ -340,6 +444,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
 else
   echo "Admin URL : https://${SERVER_IP}:${ADMIN_PORT}  (WHM-style admin panel; self-signed cert — browser will warn)"
   echo "User URL  : https://${SERVER_IP}:${PORT}  (user panel for hosting accounts)"
+  echo "phpMyAdmin: https://${SERVER_IP}:${TOOLS_PORT}/phpmyadmin"
+  echo "Webmail   : https://${SERVER_IP}:${TOOLS_PORT}/webmail"
   echo "Username  : $ADMIN_USER"
   if [ -n "$ADMIN_PASSWORD" ]; then
     echo "Password  : $ADMIN_PASSWORD"

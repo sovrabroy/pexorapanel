@@ -9,6 +9,7 @@ import (
 	"flag"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -473,6 +474,16 @@ func sessionCookieName(mode string) string {
 	default:
 		return "pexora_session"
 	}
+}
+
+// toolsURL builds the phpMyAdmin/webmail URL on the tools port (2086)
+// served by nginx, using the same host the panel was reached on.
+func toolsURL(r *http.Request, path string) string {
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return "https://" + host + ":2086" + path
 }
 
 func securityHeaders(next http.Handler) http.Handler {
