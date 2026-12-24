@@ -364,7 +364,11 @@ if [ "$DRY_RUN" -eq 0 ]; then
     if [ ! -f /etc/opendkim.conf ] || ! grep -q 'KeyTable' /etc/opendkim.conf; then
       cat > /etc/opendkim.conf <<'EOF'
 Syslog yes
+SyslogSuccess yes
 UMask 002
+UserID opendkim:opendkim
+AutoRestart yes
+AutoRestartRate 10/1h
 Socket inet:8891@localhost
 PidFile /run/opendkim/opendkim.pid
 Mode sv
@@ -377,6 +381,12 @@ OversignHeaders From
 EOF
     fi
     chown -R opendkim:opendkim /etc/opendkim /run/opendkim 2>/dev/null || true
+    chown opendkim:opendkim /etc/opendkim.conf 2>/dev/null || true
+    chmod 644 /etc/opendkim.conf /etc/opendkim/KeyTable /etc/opendkim/SigningTable /etc/opendkim/TrustedHosts 2>/dev/null || true
+    echo 'd /run/opendkim 0755 opendkim opendkim -' > /etc/tmpfiles.d/opendkim.conf 2>/dev/null || true
+    # EPEL service may read /etc/opendkim/opendkim.conf instead
+    cp -f /etc/opendkim.conf /etc/opendkim/opendkim.conf 2>/dev/null || true
+    chown opendkim:opendkim /etc/opendkim/opendkim.conf 2>/dev/null || true
     chmod 750 /etc/opendkim/keys 2>/dev/null || true
     systemctl enable opendkim 2>/dev/null || true
     systemctl restart opendkim 2>/dev/null || true
