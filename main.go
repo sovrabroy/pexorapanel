@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.3.0"
+const version = "1.3.1"
 
 //go:embed web
 var webFS embed.FS
@@ -89,6 +89,12 @@ func envBool(key string) bool {
 	return v == "1" || v == "true" || v == "yes"
 }
 
+// envBoolDefault: ON unless explicitly 0/false/no (auto-apply model).
+func envBoolDefault(key string) bool {
+	v := strings.ToLower(os.Getenv(key))
+	return v != "0" && v != "false" && v != "no"
+}
+
 func loadConfig() config {
 	cfg := config{
 		addr:               envOr("PEXORA_ADDR", ":2083"),
@@ -96,7 +102,7 @@ func loadConfig() config {
 		dataDir:            envOr("PEXORA_DATA_DIR", "./data"),
 		adminUser:          envOr("PEXORA_ADMIN_USER", "admin"),
 		adminPassword:      os.Getenv("PEXORA_ADMIN_PASSWORD"),
-		applyNginx:         envBool("PEXORA_APPLY_NGINX"),
+		applyNginx:         envBoolDefault("PEXORA_APPLY_NGINX"),
 		nginxDir:           envOr("PEXORA_NGINX_DIR", "/etc/nginx/conf.d"),
 		terminalEnabled:    os.Getenv("PEXORA_TERMINAL") != "0" && !strings.EqualFold(os.Getenv("PEXORA_TERMINAL"), "false"),
 		cookieSecure:       envBool("PEXORA_COOKIE_SECURE"),
@@ -117,23 +123,23 @@ func loadConfig() config {
 		phpMyAdminURL:      os.Getenv("PEXORA_PHPMYADMIN_URL"),
 		mailDir:            os.Getenv("PEXORA_MAIL_DIR"),
 		mailUID:            os.Getenv("PEXORA_MAIL_UID"),
-		applyMail:          envBool("PEXORA_APPLY_MAIL"),
+		applyMail:          envBoolDefault("PEXORA_APPLY_MAIL"),
 		postfixDir:         envOr("PEXORA_POSTFIX_DIR", "/etc/postfix"),
 		dovecotDir:         envOr("PEXORA_DOVECOT_DIR", "/etc/dovecot"),
 		webmailURL:         os.Getenv("PEXORA_WEBMAIL_URL"),
-		applyUsers:         envBool("PEXORA_APPLY_USERS"),
-		applyPHP:           envBool("PEXORA_APPLY_PHP"),
-		applyCron:          envBool("PEXORA_APPLY_CRON"),
-		cronRunEnabled:     envBool("PEXORA_CRON_RUN"),
+		applyUsers:         envBoolDefault("PEXORA_APPLY_USERS"),
+		applyPHP:           envBoolDefault("PEXORA_APPLY_PHP"),
+		applyCron:          envBoolDefault("PEXORA_APPLY_CRON"),
+		cronRunEnabled:     envBoolDefault("PEXORA_CRON_RUN"),
 		phpFPMDir:          os.Getenv("PEXORA_PHP_FPM_DIR"),
 		userHomeBase:       os.Getenv("PEXORA_USER_HOME_BASE"),
-		applyDNS:           envBool("PEXORA_APPLY_DNS"),
+		applyDNS:           envBoolDefault("PEXORA_APPLY_DNS"),
 		bindDir:            os.Getenv("PEXORA_BIND_DIR"),
-		applyFTP:           envBool("PEXORA_APPLY_FTP"),
+		applyFTP:           envBoolDefault("PEXORA_APPLY_FTP"),
 		ftpDir:             os.Getenv("PEXORA_FTP_DIR"),
 		nginxLogDir:        os.Getenv("PEXORA_NGINX_LOG_DIR"),
 		updateManifestURL:  os.Getenv("PEXORA_UPDATE_MANIFEST_URL"),
-		applyApps:          envBool("PEXORA_APPLY_APPS"),
+		applyApps:          envBoolDefault("PEXORA_APPLY_APPS"),
 	}
 	if v := os.Getenv("PEXORA_MIGRATION_MAX_MB"); v != "" {
 		var n int64
@@ -423,6 +429,13 @@ func main() {
 		}()
 	}
 
+	go func() { // re-apply all website vhosts to system nginx on startup
+		if cfg.applyNginx {
+			for _, site := range a.store.listWebsites() {
+				a.writePoolAndVhost(site)
+			}
+		}
+	}()
 	go func() { // scheduled backups + system notifications, hourly
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()

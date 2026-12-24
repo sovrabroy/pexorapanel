@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.0/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.1/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -246,6 +246,8 @@ PEXORA_MAIL_DIR=$DATA_DIR/mail
 PEXORA_MAIL_UID=5000
 # Apply flags ON: panel runs as root (WHM-style) and applies user
 # accounts, PHP pools, crontabs, DNS, FTP and app units automatically.
+PEXORA_APPLY_NGINX=1
+PEXORA_APPLY_MAIL=1
 PEXORA_APPLY_USERS=1
 PEXORA_APPLY_PHP=1
 PEXORA_APPLY_CRON=1
@@ -322,6 +324,10 @@ if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ]; then
          -e 's/^PEXORA_APPLY_FTP=.*/PEXORA_APPLY_FTP=1/' \
          -e 's/^PEXORA_APPLY_APPS=.*/PEXORA_APPLY_APPS=1/' \
          -e 's/^PEXORA_MYSQL_ADMIN_USER=.*/PEXORA_MYSQL_ADMIN_USER=root/' "$ENV_FILE"
+fi
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ]; then
+  grep -q '^PEXORA_APPLY_NGINX=' "$ENV_FILE" || echo 'PEXORA_APPLY_NGINX=1' >> "$ENV_FILE"
+  grep -q '^PEXORA_APPLY_MAIL=' "$ENV_FILE" || echo 'PEXORA_APPLY_MAIL=1' >> "$ENV_FILE"
 fi
 run systemctl daemon-reload
 run systemctl enable pexorapanel
