@@ -572,6 +572,37 @@ EOF
     rm -rf "$RC_TMP"
   fi
 fi
+# Roundcube distro config (Alma: /etc/roundcubemail, no config.inc.php by default)
+if [ "$DRY_RUN" -eq 0 ] && [ -d /usr/share/roundcubemail ]; then
+  mkdir -p "$DATA_DIR/roundcube" /usr/share/roundcubemail/temp /usr/share/roundcubemail/logs
+  RC_CONF=""
+  if [ -d /etc/roundcubemail ]; then RC_CONF=/etc/roundcubemail/config.inc.php;
+  else mkdir -p /usr/share/roundcubemail/config; RC_CONF=/usr/share/roundcubemail/config/config.inc.php; fi
+  if [ ! -f "$RC_CONF" ]; then
+    DES_KEY="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-24)"
+    cat > "$RC_CONF" <<EOF
+<?php
+\$config['db_dsnw'] = 'sqlite:///$DATA_DIR/roundcube/roundcube.db?mode=0640';
+\$config['imap_host'] = 'ssl://localhost:993';
+\$config['imap_auth_type'] = 'LOGIN';
+\$config['smtp_host'] = 'tls://localhost:587';
+\$config['smtp_user'] = '%u';
+\$config['smtp_pass'] = '%p';
+\$config['support_url'] = '';
+\$config['des_key'] = '$DES_KEY';
+\$config['plugins'] = ['archive', 'zipdownload', 'pexora_autologin'];
+\$config['language'] = 'en_US';
+EOF
+    if [ ! -f "$DATA_DIR/roundcube/roundcube.db" ]; then
+      php -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
+    fi
+  elif ! grep -q pexora_autologin "$RC_CONF"; then
+    echo "\$config['plugins'][] = 'pexora_autologin';" >> "$RC_CONF"
+  fi
+  chown -R nginx:nginx "$DATA_DIR/roundcube" /usr/share/roundcubemail/temp /usr/share/roundcubemail/logs 2>/dev/null || \
+    chown -R www-data:www-data "$DATA_DIR/roundcube" 2>/dev/null || true
+fi
+
 # phpMyAdmin distro path case (Alma: /usr/share/phpMyAdmin)
 if [ "$DRY_RUN" -eq 0 ] && [ -d /usr/share/phpMyAdmin ] && [ ! -e /usr/share/phpmyadmin ]; then
   ln -s /usr/share/phpMyAdmin /usr/share/phpmyadmin
