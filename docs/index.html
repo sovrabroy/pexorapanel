@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PexoraPanel — Free super-premium hosting control panel</title>
+<meta name="description" content="PexoraPanel is a free, super-premium hosting control panel with one-click install. Websites, SSL, MySQL, email, DNS, cPanel migration, malware scanner, and one-click Node/Python apps. By PexoraHost.">
+<style>
+  :root{--ink:#101828;--muted:#5b6b7f;--bg:#f5f7fa;--card:#fff;--accent:#0b7a5c;--accent-dark:#09634b;--line:#e4eaf1}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;background:var(--card);border-bottom:1px solid var(--line)}
+  .logo{font-weight:800;font-size:20px;letter-spacing:-.02em}.logo span{color:var(--accent)}
+  .badge{background:#e6f4ef;color:var(--accent-dark);font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;margin-left:10px;vertical-align:middle}
+  header a{color:var(--ink);text-decoration:none;font-weight:600}
+  main{max-width:880px;margin:0 auto;padding:56px 24px 72px}
+  h1{font-size:clamp(34px,6vw,54px);line-height:1.05;letter-spacing:-.03em;margin:0 0 16px}
+  h1 em{color:var(--accent);font-style:normal}
+  .sub{font-size:18px;color:var(--muted);line-height:1.6;max-width:680px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin-top:28px;box-shadow:0 8px 30px rgba(16,24,40,.05)}
+  .card h2{margin:0 0 6px;font-size:18px}.card p{color:var(--muted);line-height:1.6}
+  code.cmd{display:block;background:#0d1512;color:#c8f5df;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;overflow-x:auto;white-space:nowrap;margin:14px 0}
+  .btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px;margin-right:10px}
+  .btn:hover{background:var(--accent-dark)} .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:28px}
+  .feat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+  .feat h3{margin:0 0 8px;font-size:16px}.feat p{margin:0;color:var(--muted);line-height:1.55;font-size:14px}
+  footer{max-width:880px;margin:0 auto;padding:0 24px 48px;color:var(--muted);font-size:14px;line-height:1.7}
+  footer a{color:var(--accent-dark)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Pexora<span>Panel</span><span class="badge">FREE · v1.0.0</span></div>
+  <a href="https://github.com/sovrabroy/pexorapanel">GitHub</a>
+</header>
+<main>
+  <h1>Hosting control,<br><em>finally beautiful.</em></h1>
+  <p class="sub">A super-premium hosting control panel with the familiar cPanel/hPanel structure —
+  one Go binary, one-click install, no licence, no pricing tiers, and no hosting packages.
+  By <a href="https://pexorahost.com">PexoraHost</a>.</p>
+
+  <div class="card">
+    <h2>One-click install (AlmaLinux 9 / Ubuntu 24.04)</h2>
+    <code class="cmd">curl -sSL https://install.pexorahost.com/panel | sudo bash</code>
+    <p>Same installer, straight from GitHub:</p>
+    <code class="cmd">curl -sSL https://raw.githubusercontent.com/sovrabroy/pexorapanel/main/install.sh | sudo bash</code>
+    <p>Optional extras: <span style="font-family:ui-monospace,monospace">--with-node --with-python --with-dns --with-ftp --with-clamav --with-multiphp</span>
+    (append after <span style="font-family:ui-monospace,monospace">bash -s --</span>). Preview every step first with
+    <span style="font-family:ui-monospace,monospace">bash install.sh --dry-run</span>.</p>
+    <a class="btn" href="https://github.com/sovrabroy/pexorapanel/releases/tag/v1.0.0">Download v1.0.0</a>
+    <a class="btn ghost" href="https://github.com/sovrabroy/pexorapanel">View source</a>
+  </div>
+
+  <div class="grid">
+    <div class="feat"><h3>Websites &amp; SSL</h3><p>Domains, per-site PHP-FPM pools (8.1–8.4), one-click WordPress, Let's Encrypt + Force HTTPS, file manager, backups, staging.</p></div>
+    <div class="feat"><h3>Node &amp; Python apps</h3><p>One-click Express, Next.js, NestJS, Flask, Django, FastAPI and Laravel — venv/npm, env vars, logs, reverse proxy, git/zip deploy.</p></div>
+    <div class="feat"><h3>Email &amp; DNS</h3><p>Mailboxes, forwarders, DKIM, copy-ready MX/SPF/DMARC, and a full DNS zone editor with BIND generation.</p></div>
+    <div class="feat"><h3>cPanel migration</h3><p>Upload a cPanel full backup, see an analyze report first, then import websites, databases, email, cron and DNS.</p></div>
+    <div class="feat"><h3>Security</h3><p>Malware scanner with quarantine, TOTP 2FA, per-user isolation, audit log, IP blocker, directory privacy.</p></div>
+    <div class="feat"><h3>Users, no packages</h3><p>Admin + isolated user accounts with disk/bandwidth limits set directly. Free for every account.</p></div>
+  </div>
+</main>
+<footer>
+  PexoraPanel is free to install and use; licence terms to be announced.
+  v1.0.0 is a local-tested release candidate — live test-VPS verification is in progress,
+  so please test on a staging VPS before production use.
+  Made by <a href="https://pexorahost.com">PexoraHost</a>.
+</footer>
+</body>
+</html>

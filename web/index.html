@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PexoraPanel — Hosting Control Panel</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Login -->
+<div id="loginView" class="login-wrap hidden">
+  <form id="loginForm" class="login-card">
+    <div class="logo"><span class="logo-mark">P</span><span>Pexora<b>Panel</b></span></div>
+    <p class="muted">Sign in to your hosting panel</p>
+    <label>Username<input id="loginUser" autocomplete="username" required></label>
+    <label>Password<input id="loginPass" type="password" autocomplete="current-password" required></label>
+    <label id="totpLabel" class="hidden">Two-factor code<input id="loginTotp" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or recovery code"></label>
+    <button class="btn primary big" type="submit">Sign in</button>
+    <p id="loginError" class="error"></p>
+    <p class="muted small">Free panel · v1.0 · by PexoraHost</p>
+  </form>
+</div>
+
+<!-- App -->
+<div id="appView" class="hidden">
+  <header class="topbar">
+    <button id="hamburger" class="icon-btn" aria-label="Menu">☰</button>
+    <div class="logo"><span class="logo-mark">P</span><span>Pexora<b>Panel</b></span></div>
+    <div class="mode-switch" role="tablist">
+      <button id="modeUser" class="active">User Panel</button>
+      <button id="modeAdmin">Admin (WHM)</button>
+    </div>
+    <input id="toolSearch" class="search" type="search" placeholder="Search tools… File Manager, SSL, Email">
+    <div class="top-actions">
+      <button id="langToggle" class="chip" title="Language">EN | বাংলা</button>
+      <button id="easyToggle" class="chip" title="Easy / Pro mode">Easy</button>
+      <button id="darkToggle" class="chip" title="Dark mode">🌙</button>
+      <button id="bellBtn" class="chip" title="Notifications">🔔 <span id="bellCount"></span></button>
+      <span id="whoami" class="whoami"></span>
+      <button id="logoutBtn" class="btn ghost">Log out</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main id="main" class="main"></main>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="modalWrap" class="modal-wrap hidden"><div id="modal" class="modal"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
