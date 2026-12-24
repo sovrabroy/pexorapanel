@@ -111,3 +111,81 @@ func TestTerminalShell(t *testing.T) {
 		t.Fatalf("user terminal = %d, want 403", code)
 	}
 }
+
+// Extract/compress round-trip in File Manager.
+func TestExtractCompress(t *testing.T) {
+	a := newTestApp(t)
+	site := addTestWebsite(t, a, "zip.example.com")
+	root := a.store.docRoot(site)
+	os.MkdirAll(filepath.Join(root, "folder"), 0o755)
+	os.WriteFile(filepath.Join(root, "folder", "a.txt"), []byte("hello"), 0o644)
+	code, out := call(t, a, a.handleCompressFile, "POST", "/api/files/compress",
+		`{"site":"`+site.ID+`","path":"folder","format":"zip"}`, nil)
+	if code != 201 {
+		t.Fatalf("compress = %d %v", code, out)
+	}
+	os.RemoveAll(filepath.Join(root, "folder"))
+	code, out = call(t, a, a.handleExtractFile, "POST", "/api/files/extract",
+		`{"site":"`+site.ID+`","path":"folder.zip","here":true}`, nil)
+	if code != 200 {
+		t.Fatalf("extract = %d %v", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "folder", "a.txt"))
+	if err != nil || string(data) != "hello" {
+		t.Fatalf("extracted content = %q err=%v", data, err)
+	}
+	code, out = call(t, a, a.handleCompressFile, "POST", "/api/files/compress",
+		`{"site":"`+site.ID+`","path":"folder","format":"tar.gz"}`, nil)
+	if code != 201 {
+		t.Fatalf("compress tar.gz = %d %v", code, out)
+	}
+	code, _ = call(t, a, a.handleExtractFile, "POST", "/api/files/extract",
+		`{"site":"`+site.ID+`","path":"folder/a.txt","here":true}`, nil)
+	if code == 200 {
+		t.Fatal("extract of non-archive accepted")
+	}
+}
+
+// cPanel-complete File Manager: new file/folder, copy, move, chmod, trash.
+func TestFileManagerComplete(t *testing.T) {
+	a := newTestApp(t)
+	site := addTestWebsite(t, a, "fm.example.com")
+	root := a.store.docRoot(site)
+	callOK := func(handler func(http.ResponseWriter, *http.Request), path, body string, want int) map[string]any {
+		t.Helper()
+		code, out := call(t, a, handler, "POST", path, body, nil)
+		if code != want {
+			t.Fatalf("%s = %d %v, want %d", path, code, out, want)
+		}
+		return out
+	}
+	callOK(a.handleNewFolder, "/api/files/new-folder", `{"site":"`+site.ID+`","path":"","name":"docs"}`, 201)
+	callOK(a.handleNewFile, "/api/files/new-file", `{"site":"`+site.ID+`","path":"docs","name":"a.txt"}`, 201)
+	os.WriteFile(filepath.Join(root, "docs", "a.txt"), []byte("data"), 0o644)
+	callOK(a.handleCopyFile, "/api/files/copy", `{"site":"`+site.ID+`","paths":["docs/a.txt"],"dest":""}`, 200)
+	if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
+		t.Fatal("copy missing")
+	}
+	callOK(a.handleMoveFile, "/api/files/move", `{"site":"`+site.ID+`","paths":["a.txt"],"dest":"docs"}`, 409) // exists
+	callOK(a.handleChmod, "/api/files/chmod", `{"site":"`+site.ID+`","path":"docs/a.txt","mode":"600"}`, 200)
+	if info, _ := os.Stat(filepath.Join(root, "docs", "a.txt")); info.Mode().Perm() != 0o600 {
+		t.Fatalf("chmod = %o", info.Mode().Perm())
+	}
+	callOK(a.handleTrashFile, "/api/files/trash", `{"site":"`+site.ID+`","paths":["docs/a.txt"]}`, 200)
+	if _, err := os.Stat(filepath.Join(root, "docs", "a.txt")); !os.IsNotExist(err) {
+		t.Fatal("trashed file still in docroot")
+	}
+	code, out := call(t, a, a.handleListTrash, "GET", "/api/files/trash?site="+site.ID, "", nil)
+	if code != 200 {
+		t.Fatalf("list trash = %d %v", code, out)
+	}
+	entries := out["entries"].([]any)
+	if len(entries) != 1 {
+		t.Fatalf("trash entries = %v", entries)
+	}
+	name := entries[0].(map[string]any)["name"].(string)
+	callOK(a.handleRestoreTrash, "/api/files/trash/restore", `{"site":"`+site.ID+`","name":"`+name+`"}`, 200)
+	if _, err := os.Stat(filepath.Join(root, "docs", "a.txt")); err != nil {
+		t.Fatal("restore missing")
+	}
+}

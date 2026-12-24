@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 //go:embed web
 var webFS embed.FS
@@ -232,6 +232,18 @@ func main() {
 	mux.HandleFunc("GET /api/files/content", a.auth(a.handleReadFileContent))
 	mux.HandleFunc("PUT /api/files/content", a.auth(a.handleWriteFileContent))
 	mux.HandleFunc("POST /api/files/rename", a.auth(a.handleRenameFile))
+	mux.HandleFunc("POST /api/files/extract", a.auth(a.handleExtractFile))
+	mux.HandleFunc("POST /api/files/compress", a.auth(a.handleCompressFile))
+	mux.HandleFunc("POST /api/files/new-folder", a.auth(a.handleNewFolder))
+	mux.HandleFunc("POST /api/files/new-file", a.auth(a.handleNewFile))
+	mux.HandleFunc("POST /api/files/copy", a.auth(a.handleCopyFile))
+	mux.HandleFunc("POST /api/files/move", a.auth(a.handleMoveFile))
+	mux.HandleFunc("POST /api/files/chmod", a.auth(a.handleChmod))
+	mux.HandleFunc("GET /api/files/view", a.auth(a.handleViewFile))
+	mux.HandleFunc("POST /api/files/trash", a.auth(a.handleTrashFile))
+	mux.HandleFunc("GET /api/files/trash", a.auth(a.handleListTrash))
+	mux.HandleFunc("POST /api/files/trash/restore", a.auth(a.handleRestoreTrash))
+	mux.HandleFunc("POST /api/files/trash/empty", a.auth(a.handleEmptyTrash))
 	mux.HandleFunc("DELETE /api/files", a.auth(a.handleDeleteFile))
 	mux.HandleFunc("GET /api/backups", a.auth(a.handleListBackups))
 	mux.HandleFunc("POST /api/backups", a.auth(a.handleCreateBackup))

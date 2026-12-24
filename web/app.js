@@ -334,15 +334,23 @@ async function screenFiles() {
     if (i > 0) acc = acc ? acc + "/" + c : c;
     return `<button data-crumb="${esc(acc)}">${i === 0 ? "public_html" : esc(c)}</button>`;
   }).join(" / ");
-  const rows = data.entries.map(e => `<tr>
+  const rows = data.entries.map(e => `<tr data-name="${esc(e.name.toLowerCase())}">
+    <td><input type="checkbox" class="fm-check" value="${esc(e.path)}" style="width:auto"></td>
     <td>${e.isDir ? "📁" : "📄"} ${e.isDir
       ? `<a href="#" data-open="${esc(e.path)}"><b>${esc(e.name)}</b></a>`
       : `<a href="#" data-edit="${esc(e.path)}">${esc(e.name)}</a>`}</td>
     <td>${e.isDir ? "—" : fmtBytes(e.size)}</td>
     <td class="muted">${esc(e.modTime.replace("T", " ").slice(0, 16))}</td>
+    <td class="mono">${esc(e.mode || "")}</td>
     <td><div class="row-actions">
       ${e.isDir ? "" : `<button class="btn small primary" data-edit="${esc(e.path)}">Edit</button>
       <button class="btn small" data-dl="${esc(e.path)}">Download</button>`}
+      ${!e.isDir && /\.(zip|tar\.gz|tgz|tar)$/i.test(e.name) ? `<button class="btn small primary" data-extract="${esc(e.path)}">Extract</button>` : ""}
+      <button class="btn small" data-compress="${esc(e.path)}">Compress</button>
+      ${e.isDir ? "" : `<button class="btn small" data-view="${esc(e.path)}">View</button>`}
+      <button class="btn small" data-copy="${esc(e.path)}">Copy</button>
+      <button class="btn small" data-move="${esc(e.path)}">Move</button>
+      <button class="btn small" data-chmod="${esc(e.path)}" data-mode="${esc(e.mode || "")}">Permissions</button>
       <button class="btn small" data-rename="${esc(e.path)}" data-name="${esc(e.name)}">Rename</button>
       <button class="btn small danger" data-del="${esc(e.path)}">Delete</button>
     </div></td></tr>`).join("");
@@ -352,12 +360,21 @@ async function screenFiles() {
       <div class="toolbar">
         <select id="fileSiteSel">${websites.map(w =>
           `<option value="${w.id}" ${w.id === fileSite ? "selected" : ""}>${esc(w.domain)}</option>`).join("")}</select>
-        <label class="btn primary" style="margin:0">Upload file
+        <button class="btn" id="fmNewFile">📄 New File</button>
+        <button class="btn" id="fmNewFolder">📁 New Folder</button>
+        <label class="btn primary" style="margin:0">⬆ Upload
           <input id="uploadInput" type="file" class="hidden"></label>
-        <span class="muted small">Max 50 MB per file</span>
+        <button class="btn" id="fmTrash">🗑 Trash</button>
+        <input id="fmSearch" placeholder="Search files…" style="width:190px;margin-left:auto">
+      </div>
+      <div class="toolbar" id="fmBulk" style="display:none">
+        <b id="fmBulkCount"></b>
+        <button class="btn small" id="fmBulkCopy">Copy to…</button>
+        <button class="btn small" id="fmBulkMove">Move to…</button>
+        <button class="btn small danger" id="fmBulkTrash">Delete (Trash)</button>
       </div>
       <div class="crumbs">${crumbHTML}</div>
-      ${data.entries.length ? `<table><thead><tr><th>Name</th><th>Size</th><th>Modified (UTC)</th><th>Actions</th></tr></thead>
+      ${data.entries.length ? `<table><thead><tr><th><input type="checkbox" id="fmAll" style="width:auto"></th><th>Name</th><th>Size</th><th>Modified (UTC)</th><th>Perms</th><th>Actions</th></tr></thead>
         <tbody>${rows}</tbody></table>` : `<div class="empty">This folder is empty.</div>`}
     </div>`;
   $("#fileSiteSel").onchange = e => { fileSite = e.target.value; filePath = ""; screenFiles(); };
@@ -404,6 +421,41 @@ async function screenFiles() {
       $("#mCancel").onclick = () => { closeModal(); screenFiles(); };
     } catch (e) { toast(e.message); }
   });
+  document.querySelectorAll("[data-extract]").forEach(b => b.onclick = () => {
+    openModal(`<h2>Extract ${esc(b.dataset.extract.split("/").pop())}</h2>
+      <p class="muted">Where should the files go?</p>
+      <div class="modal-actions" style="justify-content:flex-start">
+        <button class="btn primary" id="exHere">Extract here</button>
+        <button class="btn" id="exFolder">Into new folder</button>
+        <button class="btn ghost" id="mCancel">Cancel</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    const run = async here => {
+      try {
+        const r = await api("/api/files/extract", { method: "POST",
+          body: { site: fileSite, path: b.dataset.extract, here } });
+        closeModal(); toast("Extracted " + r.files + " files"); screenFiles();
+      } catch (e) { toast(e.message); }
+    };
+    $("#exHere").onclick = () => run(true);
+    $("#exFolder").onclick = () => run(false);
+  });
+  document.querySelectorAll("[data-compress]").forEach(b => b.onclick = () => {
+    openModal(`<h2>Compress ${esc(b.dataset.compress.split("/").pop())}</h2>
+      <div class="modal-actions" style="justify-content:flex-start">
+        <button class="btn primary" id="cpZip">.zip</button>
+        <button class="btn" id="cpTar">.tar.gz</button>
+        <button class="btn ghost" id="mCancel">Cancel</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    const run = async format => {
+      try {
+        const r = await api("/api/files/compress", { method: "POST",
+          body: { site: fileSite, path: b.dataset.compress, format } });
+        closeModal(); toast("Created " + r.name + " (" + fmtBytes(r.size) + ")"); screenFiles();
+      } catch (e) { toast(e.message); }
+    };
+    $("#cpZip").onclick = () => run("zip");
+    $("#cpTar").onclick = () => run("tar.gz");
+  });
   document.querySelectorAll("[data-rename]").forEach(b => b.onclick = () => {
     openModal(`<h2>Rename</h2><label>New name<input id="mName" value="${esc(b.dataset.name)}"></label>
       <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
@@ -418,12 +470,133 @@ async function screenFiles() {
     };
   });
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    if (!confirm("Delete " + b.dataset.del + "?")) return;
+    if (!confirm("Move " + b.dataset.del + " to Trash? You can restore it from Trash.")) return;
     try {
-      await api(`/api/files?site=${fileSite}&path=${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" });
-      toast("Deleted"); screenFiles();
+      await api("/api/files/trash", { method: "POST", body: { site: fileSite, path: b.dataset.del } });
+      toast("Moved to Trash"); screenFiles();
     } catch (e) { toast(e.message); }
   });
+  const selected = () => [...document.querySelectorAll(".fm-check:checked")].map(c => c.value);
+  const bulkBar = () => {
+    const n = selected().length;
+    $("#fmBulk").style.display = n ? "" : "none";
+    $("#fmBulkCount").textContent = n + " selected";
+  };
+  document.querySelectorAll(".fm-check").forEach(c => c.onchange = bulkBar);
+  const allBox = $("#fmAll");
+  if (allBox) allBox.onchange = () => {
+    document.querySelectorAll(".fm-check").forEach(c => c.checked = allBox.checked);
+    bulkBar();
+  };
+  $("#fmSearch").oninput = e => {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll("tbody tr").forEach(tr =>
+      tr.style.display = tr.dataset.name.includes(q) ? "" : "none");
+  };
+  const nameModal = (title, label, fn) => {
+    openModal(`<h2>${title}</h2><label>${label}<input id="mName"></label>
+      <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
+      <button class="btn primary" id="mOk">Create</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    $("#mOk").onclick = async () => {
+      try { await fn($("#mName").value.trim()); closeModal(); screenFiles(); }
+      catch (e) { toast(e.message); }
+    };
+    $("#mName").focus();
+  };
+  $("#fmNewFolder").onclick = () => nameModal("New Folder", "Folder name", async name => {
+    await api("/api/files/new-folder", { method: "POST", body: { site: fileSite, path: filePath, name } });
+    toast("Folder created");
+  });
+  $("#fmNewFile").onclick = () => nameModal("New File", "File name", async name => {
+    await api("/api/files/new-file", { method: "POST", body: { site: fileSite, path: filePath, name } });
+    toast("File created");
+  });
+  const destModal = (title, paths, endpoint) => {
+    openModal(`<h2>${title}</h2>
+      <label>Destination folder (inside public_html, blank = root)
+      <input id="mDest" value="${esc(filePath)}" placeholder="e.g. images/2026"></label>
+      <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
+      <button class="btn primary" id="mOk">${title}</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    $("#mOk").onclick = async () => {
+      try {
+        const r = await api(endpoint, { method: "POST",
+          body: { site: fileSite, paths, dest: $("#mDest").value.trim() } });
+        closeModal(); toast(title + " done (" + r.count + ")"); screenFiles();
+      } catch (e) { toast(e.message); }
+    };
+  };
+  document.querySelectorAll("[data-copy]").forEach(b =>
+    b.onclick = () => destModal("Copy", [b.dataset.copy], "/api/files/copy"));
+  document.querySelectorAll("[data-move]").forEach(b =>
+    b.onclick = () => destModal("Move", [b.dataset.move], "/api/files/move"));
+  $("#fmBulkCopy").onclick = () => destModal("Copy", selected(), "/api/files/copy");
+  $("#fmBulkMove").onclick = () => destModal("Move", selected(), "/api/files/move");
+  $("#fmBulkTrash").onclick = async () => {
+    if (!confirm("Move " + selected().length + " item(s) to Trash?")) return;
+    try {
+      await api("/api/files/trash", { method: "POST", body: { site: fileSite, paths: selected() } });
+      toast("Moved to Trash"); screenFiles();
+    } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll("[data-view]").forEach(b => b.onclick = () =>
+    window.open(`/api/files/view?site=${fileSite}&path=${encodeURIComponent(b.dataset.view)}`, "_blank"));
+  document.querySelectorAll("[data-chmod]").forEach(b => b.onclick = () => {
+    openModal(`<h2>Permissions — ${esc(b.dataset.chmod.split("/").pop())}</h2>
+      <label>Mode (octal)<input id="mMode" class="mono" value="${esc(b.dataset.mode)}"></label>
+      <p class="muted small">Common: 644 files · 755 folders/scripts · 600 private config</p>
+      <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
+      <button class="btn primary" id="mOk">Save</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    $("#mOk").onclick = async () => {
+      try {
+        await api("/api/files/chmod", { method: "POST",
+          body: { site: fileSite, path: b.dataset.chmod, mode: $("#mMode").value.trim() } });
+        closeModal(); toast("Permissions saved"); screenFiles();
+      } catch (e) { toast(e.message); }
+    };
+  });
+  $("#fmTrash").onclick = async () => {
+    try {
+      const d = await api(`/api/files/trash?site=${fileSite}`);
+      const rows = d.entries.map(e => `<tr>
+        <td>${e.isDir ? "📁" : "📄"} ${esc(e.original)}</td>
+        <td>${e.isDir ? "—" : fmtBytes(e.size)}</td><td class="muted">${esc(e.deletedAt)}</td>
+        <td><div class="row-actions">
+          <button class="btn small primary" data-restore="${esc(e.name)}">Restore</button>
+          <button class="btn small danger" data-purge="${esc(e.name)}">Delete forever</button>
+        </div></td></tr>`).join("");
+      openModal(`<h2>🗑 Trash</h2>
+        ${d.entries.length ? `<table><thead><tr><th>Original path</th><th>Size</th><th>Deleted</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+          : `<div class="empty">Trash is empty.</div>`}
+        <div class="modal-actions">
+          ${d.entries.length ? `<button class="btn danger" id="trashEmpty" style="margin-right:auto">Empty Trash</button>` : ""}
+          <button class="btn" id="mCancel">Close</button></div>`, true);
+      $("#mCancel").onclick = closeModal;
+      document.querySelectorAll("[data-restore]").forEach(x => x.onclick = async () => {
+        try {
+          await api("/api/files/trash/restore", { method: "POST", body: { site: fileSite, name: x.dataset.restore } });
+          closeModal(); toast("Restored"); screenFiles();
+        } catch (e) { toast(e.message); }
+      });
+      document.querySelectorAll("[data-purge]").forEach(x => x.onclick = async () => {
+        if (!confirm("Delete forever? This cannot be undone.")) return;
+        try {
+          await api("/api/files/trash/empty", { method: "POST", body: { site: fileSite, name: x.dataset.purge } });
+          closeModal(); toast("Deleted forever"); screenFiles();
+        } catch (e) { toast(e.message); }
+      });
+      const emptyBtn = $("#trashEmpty");
+      if (emptyBtn) emptyBtn.onclick = async () => {
+        if (!confirm("Empty the whole Trash? This cannot be undone.")) return;
+        try {
+          await api("/api/files/trash/empty", { method: "POST", body: { site: fileSite } });
+          closeModal(); toast("Trash emptied"); screenFiles();
+        } catch (e) { toast(e.message); }
+      };
+    } catch (e) { toast(e.message); }
+  };
   $("#uploadInput").onchange = async e => {
     const file = e.target.files[0];
     if (!file) return;

@@ -36,6 +36,7 @@ type fileEntry struct {
 	IsDir   bool   `json:"isDir"`
 	Size    int64  `json:"size"`
 	ModTime string `json:"modTime"`
+	Mode    string `json:"mode"`
 }
 
 func listFiles(root, rel string) ([]fileEntry, error) {
@@ -60,6 +61,7 @@ func listFiles(root, rel string) ([]fileEntry, error) {
 			IsDir:   e.IsDir(),
 			Size:    info.Size(),
 			ModTime: info.ModTime().UTC().Format(time.RFC3339),
+			Mode:    formatMode(info.Mode()),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -145,6 +147,7 @@ type backupEntry struct {
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
 	ModTime string `json:"modTime"`
+	Mode    string `json:"mode"`
 }
 
 func listBackups(backupsDir string) ([]backupEntry, error) {
@@ -244,4 +247,8 @@ func extractTarGz(r io.Reader, destDir, stripPrefix string, maxTotalBytes int64)
 		}
 	}
 	return files, nil
+}
+
+func formatMode(m os.FileMode) string {
+	return fmt.Sprintf("%03o", m.Perm())
 }
