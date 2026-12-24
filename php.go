@@ -253,6 +253,7 @@ func (a *app) removePoolConfig(w *Website) {
 // writePoolAndVhost regenerates pool + vhost together (PHP version or
 // settings change, owner system-user creation, suspend/unsuspend).
 func (a *app) writePoolAndVhost(w *Website) (poolMsg, vhostMsg string) {
+	a.ensureSitePerms(w)
 	_, poolMsg = a.writePoolConfig(w)
 	if fresh := a.store.getWebsite(w.ID); fresh != nil {
 		w = fresh
@@ -262,3 +263,24 @@ func (a *app) writePoolAndVhost(w *Website) (poolMsg, vhostMsg string) {
 }
 
 var errPHPSettings = errors.New("invalid PHP settings")
+
+// ensureSitePerms makes the docroot reachable by nginx/PHP-FPM: the data
+// dir is 750 root, which blocks traversal (site 404 + ACME challenge 404).
+func (a *app) ensureSitePerms(w *Website) {
+	os.Chmod(a.cfg.dataDir, 0o751)
+	os.Chmod(filepath.Join(a.cfg.dataDir, "websites"), 0o751)
+	os.Chmod(a.store.siteDir(w), 0o751)
+	docRoot := a.store.docRoot(w)
+	os.MkdirAll(docRoot, 0o755)
+	os.Chmod(docRoot, 0o755)
+	os.MkdirAll(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755)
+	os.Chmod(filepath.Join(docRoot, ".well-known"), 0o755)
+	os.Chmod(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755)
+	if u, err := user.Lookup(webServerUser()); err == nil {
+		var uid, gid int
+		fmt.Sscan(u.Uid, &uid)
+		fmt.Sscan(u.Gid, &gid)
+		os.Chown(docRoot, uid, gid)
+		os.Chown(filepath.Join(docRoot, "index.html"), uid, gid)
+	}
+}

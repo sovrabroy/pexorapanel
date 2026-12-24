@@ -160,6 +160,7 @@ func (a *app) certbotIssue(ctx context.Context, site *Website, email string) (ce
 	if !certbotAvailable() {
 		return "", "", errors.New("certbot is not installed on this server — install it (the PexoraPanel installer does: apt/dnf install certbot) and try again; no certificate was issued")
 	}
+	a.ensureSitePerms(site)
 	docRoot := a.store.docRoot(site)
 	if err := os.MkdirAll(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755); err != nil {
 		return "", "", err

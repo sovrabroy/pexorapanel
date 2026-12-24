@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.3/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.4/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -201,7 +201,7 @@ else
 fi
 run mkdir -p "$PANEL_HOME" "$DATA_DIR" "$DATA_DIR/websites" "$DATA_DIR/nginx" "$DATA_DIR/backups" "$DATA_DIR/ssl" "$DATA_DIR/mail" "$DATA_DIR/mail-config" "$DATA_DIR/dkim" "$DATA_DIR/users" "$DATA_DIR/cron" "$DATA_DIR/php-fpm" "$DATA_DIR/logs" "$DATA_DIR/dns" "$DATA_DIR/ftp" "$DATA_DIR/quarantine" "$DATA_DIR/migrations" "$DATA_DIR/apps" "$DATA_DIR/systemd"
 run chown -R "$PANEL_USER:$PANEL_USER" "$PANEL_HOME" "$DATA_DIR"
-run chmod 750 "$DATA_DIR"
+run chmod 751 "$DATA_DIR"
 # Per-site PHP-FPM sockets live in /run/php; nginx (www-data) must traverse it.
 run mkdir -p /run/php
 run chmod 755 /run/php
