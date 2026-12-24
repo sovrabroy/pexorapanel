@@ -450,7 +450,7 @@ exit 1
 	log := readStubLog(t)
 	for _, want := range []string{
 		"useradd --create-home", "--user-group dave",
-		"php-fpm8.3 -t", "systemctl reload php8.3-fpm",
+		"php-fpm8.3 -t", "systemctl reload php83-php-fpm",
 		"crontab -u dave",
 	} {
 		if !strings.Contains(log, want) {

@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.1/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.2/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -151,6 +151,7 @@ if [ "$FAMILY" = "rhel" ]; then
   [ "$WITH_PYTHON" -eq 1 ] && { run dnf install -y python3 python3-pip python3-devel gcc || echo "WARNING: Python install failed."; }
   run systemctl enable --now nginx mariadb redis php-fpm postfix dovecot opendkim || true
   run_sh "systemctl enable --now clamav-freshclam || true"
+  run_sh "mkdir -p /run/php; systemctl enable --now php81-php-fpm php82-php-fpm php83-php-fpm php84-php-fpm 2>/dev/null || true"
 else
   log "Installing nginx, PHP-FPM, MariaDB, Redis, certbot, Postfix, Dovecot, OpenDKIM via apt"
   run_sh "DEBIAN_FRONTEND=noninteractive apt-get update"

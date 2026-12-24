@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -35,14 +36,24 @@ func poolName(w *Website) string {
 
 // poolUser decides which OS user the pool runs as: the owner's Linux
 // system user when it was actually created, else www-data, labelled.
-func (a *app) poolUser(w *Website) (user, note string) {
+// webServerUser: www-data on Debian/Ubuntu, nginx on AlmaLinux/RHEL.
+func webServerUser() string {
+	for _, u := range []string{"www-data", "nginx", "apache"} {
+		if _, err := user.Lookup(u); err == nil {
+			return u
+		}
+	}
+	return "nginx"
+}
+
+func (a *app) poolUser(w *Website) (string, string) {
 	if w.Owner != "" && w.Owner != a.admin.Username {
 		if u := a.store.getUser(w.Owner); u != nil && u.SystemStatus == "system user created" {
 			return w.Owner, "site owner system user"
 		}
-		return "www-data", "fallback — owner Linux user not created yet (PEXORA_APPLY_USERS=1 as root)"
+		return webServerUser(), "fallback — owner Linux user not created yet"
 	}
-	return "www-data", "fallback — admin-owned site"
+	return webServerUser(), "fallback — admin-owned site"
 }
 
 func onOffPHP(b bool) string {
@@ -67,8 +78,8 @@ func (a *app) renderPoolConfig(w *Website) string {
 user = %s
 group = %s
 listen = %s
-listen.owner = www-data
-listen.group = www-data
+listen.owner = %s
+listen.group = %s
 listen.mode = 0660
 
 pm = dynamic
@@ -92,7 +103,7 @@ php_admin_value[upload_tmp_dir] = %s
 php_admin_value[session.save_path] = %s
 `,
 		version, w.Domain, w.PHPVersion, user, userNote,
-		poolName(w), user, user, poolSocketPath(w),
+		poolName(w), user, user, poolSocketPath(w), webServerUser(), webServerUser(),
 		s.MaxExecutionSecs+30,
 		docRoot, siteDir,
 		filepath.Join(a.cfg.dataDir, "logs", w.Domain+"-php-error.log"),
@@ -107,6 +118,10 @@ func (a *app) poolConfigPath(w *Website) string {
 
 // phpFPMInstalled reports whether a php-fpm binary for the version exists.
 func phpFPMBinary(version string) string {
+	remi := "/opt/remi/php" + strings.ReplaceAll(version, ".", "") + "/root/usr/sbin/php-fpm"
+	if _, err := os.Stat(remi); err == nil {
+		return remi
+	}
 	for _, name := range []string{"php-fpm" + version, "php" + version + "-fpm", "php-fpm"} {
 		if path, err := exec.LookPath(name); err == nil {
 			return path
@@ -163,9 +178,9 @@ func (a *app) systemPoolDir(phpVersion string) string {
 		return strings.ReplaceAll(a.cfg.phpFPMDir, "{version}", phpVersion)
 	}
 	candidates := []string{
-		"/etc/php/" + phpVersion + "/fpm/pool.d", // Ubuntu/Debian
-		"/etc/php-fpm.d",                         // AlmaLinux/RHEL
-		"/etc/opt/remi/php" + strings.ReplaceAll(phpVersion, ".", "") + "/php-fpm.d",
+		"/etc/opt/remi/php" + strings.ReplaceAll(phpVersion, ".", "") + "/php-fpm.d", // AlmaLinux Remi
+		"/etc/php/" + phpVersion + "/fpm/pool.d",                                     // Ubuntu/Debian
+		"/etc/php-fpm.d",                                                             // AlmaLinux distro PHP
 	}
 	for _, c := range candidates {
 		if info, err := os.Stat(c); err == nil && info.IsDir() {
@@ -211,7 +226,10 @@ func (a *app) applyPoolConfig(w *Website, content string) (bool, string) {
 		return false, "php-fpm " + w.PHPVersion + " binary not found — pool NOT applied (generated config kept in data/php-fpm)"
 	}
 	// Reload the versioned service (best effort, honest result).
-	for _, svc := range []string{"php" + w.PHPVersion + "-fpm", "php-fpm"} {
+	// Ensure socket dir exists (tmpfs /run is cleared on reboot).
+	os.MkdirAll("/run/php", 0o755)
+	for _, svc := range []string{"php" + strings.ReplaceAll(w.PHPVersion, ".", "") + "-php-fpm",
+		"php" + w.PHPVersion + "-fpm", "php-fpm"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		err := exec.CommandContext(ctx, "systemctl", "reload", svc).Run()
 		cancel()
