@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.4.3"
+const version = "1.4.4"
 
 //go:embed web
 var webFS embed.FS
@@ -258,6 +258,10 @@ func main() {
 	mux.HandleFunc("DELETE /api/backups", a.auth(a.handleDeleteBackup))
 	mux.HandleFunc("POST /api/backups/restore", a.auth(a.handleRestoreBackup))
 	mux.HandleFunc("GET /api/services", a.auth(a.handleServices))
+	mux.HandleFunc("GET /api/admin/extras", a.auth(a.handleExtras))
+	mux.HandleFunc("POST /api/admin/extras/litespeed", a.auth(a.handleInstallLiteSpeed))
+	mux.HandleFunc("POST /api/admin/extras/cloudlinux", a.auth(a.handleInstallCloudLinux))
+	mux.HandleFunc("POST /api/admin/extras/{id}", a.auth(a.handleInstallExtra))
 	mux.HandleFunc("POST /api/services/{name}/restart", a.auth(a.handleRestartService))
 	mux.HandleFunc("POST /api/terminal", a.auth(a.handleTerminal))
 	// SSL (v0.2)

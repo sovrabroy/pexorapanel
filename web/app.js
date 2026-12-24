@@ -64,7 +64,7 @@ function isAdmin() { return me && me.role === "admin"; }
 const ADMIN_NAV = [
   ["⚙️", "Server Configuration", [["terminal","Terminal"],["install","One-Click Install"],["audit","Audit Log"],["account","Basic Setup / My Account"]]],
   ["🌐", "Networking Setup", [["dns","DNS Zone Manager"],["ftp","FTP Accounts"],["websites","Domains / Websites"]]],
-  ["🛠️", "Service Configuration", [["admin","Service Manager"],["email","Mail Server"],["databases","MySQL / phpMyAdmin"],["ssl","AutoSSL / Security"]]],
+  ["🛠️", "Service Configuration", [["admin","Service Manager"],["extras","CloudLinux / LiteSpeed / WHMCS"],["email","Mail Server"],["databases","MySQL / phpMyAdmin"],["ssl","AutoSSL / Security"]]],
   ["⏻", "System Reboot", [["admin","Restart Services"]]],
   ["💚", "Server Status", [["admin","Service Status"],["dashboard","Server Statistics"]]],
   ["🩺", "System Health", [["scanner","Malware Scanner"],["backups","Backups"],["cron","Cron Jobs"]]],
@@ -1610,6 +1610,86 @@ async function screenAdmin() {
   });
   $("#svcSlot").innerHTML = await servicesCard();
 }
+async function screenExtras() {
+  if (!isAdmin()) { $("#main").innerHTML = head("Extras", "") + `<div class="card">Admin only.</div>`; return; }
+  $("#main").innerHTML = head("CloudLinux / LiteSpeed / WHMCS", "One-click add-ons");
+  let d;
+  try { d = await api("/api/admin/extras"); }
+  catch (e) { $("#main").innerHTML += `<div class="card error">${esc(e.message)}</div>`; return; }
+  const cl = d.cloudlinux, ls = d.litespeed;
+  $("#main").innerHTML = head("CloudLinux / LiteSpeed / WHMCS", "One-click add-ons") + `
+    <div class="whm-grid">
+      <div class="card"><h2>🐧 CloudLinux OS</h2>
+        <span class="pill ${cl.installed ? "" : "gray"}">${cl.installed ? "installed" : "not installed"}</span>
+        <span class="pill ${cl.lve ? "" : "gray"}">LVE ${cl.lve ? "active" : "inactive"}</span>
+        <p class="muted">LVE limits, CageFS, PHP Selector, MySQL Governor. ${esc(cl.note)}</p>
+        <label>Licence key<input id="clKey" placeholder="CL-XXXXXX-XXXXXX"></label>
+        <button class="btn primary" id="clInstall" ${cl.installed ? "disabled" : ""}>Convert to CloudLinux</button>
+        <p class="muted small">Conversion runs cldeploy and needs a reboot after.</p></div>
+      <div class="card"><h2>⚡ LiteSpeed / OpenLiteSpeed</h2>
+        <span class="pill ${ls.installed ? "" : "gray"}">${ls.installed ? "installed" : "not installed"}</span>
+        <span class="pill ${ls.status === "active" ? "" : "gray"}">${esc(ls.status)}</span>
+        <p class="muted">High-performance web server with LSCache. ${esc(ls.note)}</p>
+        <button class="btn primary" id="lsInstall">${ls.installed ? "Reinstall / Update" : "One-Click Install OpenLiteSpeed"}</button>
+        <p class="muted small">Admin console: https://server-ip:7080</p></div>
+      <div class="card"><h2>🧾 WHMCS Billing</h2>
+        <p class="muted">${esc(d.whmcs.note)}</p>
+        <label>Domain<input id="whmcsDomain" placeholder="billing.example.com"></label>
+        <button class="btn primary" id="whmcsPrep">One-Click Prepare WHMCS</button>
+        <p class="muted small">Creates the website + database, then upload WHMCS files to its public_html and open the domain to finish setup with your licence key.</p></div>
+    </div>
+    <h2>More One-Click Extras</h2>
+    <div class="whm-grid">${(d.extras || []).map(x => `
+      <div class="card"><h2>${esc(x.name)}</h2>
+        <span class="pill ${x.status === "active" ? "" : "gray"}">${esc(x.status)}</span>
+        ${x.licence ? `<label>Licence key (if any)<input id="key-${x.id}" placeholder="licence key"></label>` : ""}
+        <button class="btn primary" data-extra="${x.id}">One-Click Install</button></div>`).join("")}
+    </div>
+    <div id="extraOut"></div>`;
+  const out = (msg) => { $("#extraOut").innerHTML = `<div class="card"><pre class="term">${esc(msg)}</pre></div>`; };
+  $("#lsInstall").onclick = async () => {
+    if (!confirm("Install OpenLiteSpeed now?")) return;
+    out("Installing OpenLiteSpeed… this can take a few minutes.");
+    try { const r = await api("/api/admin/extras/litespeed", { method: "POST", body: {} });
+      toast(r.message); out(r.message + "\n" + (r.output || "")); }
+    catch (e) { out(e.message); }
+  };
+  $("#clInstall").onclick = async () => {
+    const key = $("#clKey").value.trim();
+    if (!key) { toast("Licence key din"); return; }
+    if (!confirm("Convert this server to CloudLinux? Reboot needed after.")) return;
+    out("Converting to CloudLinux… do not close this page.");
+    try { const r = await api("/api/admin/extras/cloudlinux", { method: "POST", body: { licenceKey: key } });
+      toast(r.message); out(r.message + "\n" + (r.output || "")); }
+    catch (e) { out(e.message); }
+  };
+  document.querySelectorAll("[data-extra]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.extra;
+    if (!confirm("Install " + id + " now?")) return;
+    out("Installing " + id + "…");
+    try {
+      const keyEl = document.querySelector("#key-" + id);
+      const r = await api("/api/admin/extras/" + id, { method: "POST",
+        body: { licenceKey: keyEl ? keyEl.value.trim() : "" } });
+      toast(r.message); out(r.message + "\n" + (r.output || ""));
+    } catch (e) { out(e.message); }
+  });
+  $("#whmcsPrep").onclick = async () => {
+    const domain = $("#whmcsDomain").value.trim();
+    if (!domain) { toast("Domain din"); return; }
+    try {
+      const site = await api("/api/websites", { method: "POST", body: { domain, phpVersion: "8.3" } });
+      const dbName = "whmcs_" + Math.random().toString(36).slice(2, 8);
+      const db = await api("/api/databases", { method: "POST", body: { name: dbName, generatePassword: true } });
+      out("WHMCS ready to upload:\nDomain: " + domain +
+        "\nDatabase: " + (db.database?.name || dbName) +
+        "\nDB user: " + (db.database?.user || "") +
+        "\nDB password: " + (db.password || "(see Databases)") +
+        "\n\nUpload WHMCS zip to File Manager > " + domain + " > public_html, extract, then open https://" + domain + "/install");
+      toast("WHMCS prepared");
+    } catch (e) { out(e.message); }
+  };
+}
 function screenInstall() {
   $("#main").innerHTML = head("One-Click Install", "Install PexoraPanel on a fresh VPS") + `
     <div class="card"><h2>Install command (AlmaLinux 9 / Ubuntu 24.04)</h2>
@@ -1627,7 +1707,7 @@ function screenInstall() {
 const SCREENS = { dashboard: screenDashboard, websites: screenWebsites, files: screenFiles,
   databases: screenDatabases, email: screenEmail, ssl: screenSSL, backups: screenBackups,
   cron: screenCron, terminal: screenTerminal, users: screenUsers, account: screenAccount, packages: screenPackages,
-  admin: screenAdmin, install: screenInstall, dns: screenDNS,
+  admin: screenAdmin, extras: screenExtras, install: screenInstall, dns: screenDNS,
   migration: screenMigration, scanner: screenScanner, ftp: screenFTP, audit: screenAudit, apps: screenApps };
 
 // ---------- Modal ----------
