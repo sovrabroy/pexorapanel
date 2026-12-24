@@ -1,6 +1,6 @@
 {
-  "version": "1.4.2",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.2",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.2/pexorapanel-v1.4.2-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.4.2 \u2014 DPanel/WHM-exact admin sidebar (grouped expandable sections, search, expand/collapse) with all features mapped."
+  "version": "1.4.3",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.3",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.3/pexorapanel-v1.4.3-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.4.3 \u2014 proper mobile layout: drawer sidebar, single-column cards, scrollable tables, bottom-sheet modals, no iOS zoom."
 }

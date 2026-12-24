@@ -236,3 +236,42 @@ body.admin-mode .side-label{color:#7f96c9}
   padding:7px 10px 7px 34px;cursor:pointer;text-align:left;border-radius:8px;font-size:14px}
 .side-sub:hover{background:rgba(255,255,255,.1);color:#fff}
 .chev{color:#7f96c9}
+
+/* ===== Mobile (phone) layout ===== */
+@media(max-width:720px){
+  html,body{overflow-x:hidden}
+  .topbar{padding:8px 10px;gap:8px;flex-wrap:nowrap}
+  .topbar .logo{font-size:17px;white-space:nowrap}
+  .top-actions{gap:5px;margin-left:auto}
+  .top-actions .chip{padding:6px 8px;font-size:13px}
+  #langToggle,#easyToggle{display:none}
+  #logoutBtn{padding:7px 10px;font-size:13px;white-space:nowrap}
+  .layout{display:block}
+  .sidebar{width:min(300px,86vw);height:calc(100dvh - 53px);overflow-y:auto;top:53px}
+  .main{padding:12px 10px 40px;max-width:100vw}
+  .page-head{flex-direction:column;align-items:stretch;gap:10px}
+  .page-head h1{font-size:24px}
+  .row-actions{flex-wrap:wrap}
+  .row-actions .btn{flex:1 1 auto}
+  .card{padding:16px 14px;border-radius:14px}
+  .whm-topbar{gap:14px 22px;padding:12px 14px}
+  .whm-topbar>div{min-width:42%}
+  .whm-h1{font-size:25px}
+  .whm-grid{grid-template-columns:1fr;gap:10px}
+  .whm-card{padding:15px}
+  .tool-grid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .dash-grid{grid-template-columns:1fr}
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
+  .modal-wrap{padding:10px;align-items:flex-end}
+  .modal{width:100%;max-height:92dvh;overflow-y:auto;border-radius:18px 18px 12px 12px;padding:20px 16px}
+  .modal-actions{flex-direction:column-reverse}
+  .modal-actions .btn{width:100%}
+  input,select,textarea{font-size:16px} /* stop iOS zoom */
+  .toolbar{flex-direction:column;align-items:stretch}
+  .toolbar .btn,.toolbar select,.toolbar input{width:100%}
+  .kv{flex-wrap:wrap;gap:4px}
+  .login-card{width:calc(100vw - 28px);padding:26px 20px}
+  .editor-overlay .ed-toolbar{flex-wrap:wrap}
+  pre.term{height:300px;font-size:12px}
+  .toast{left:12px;right:12px;bottom:14px;text-align:center}
+}
