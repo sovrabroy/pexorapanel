@@ -981,3 +981,31 @@ func (a *app) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		"ok": true, "output": string(out), "cwd": cwd, "exitCode": exitCode,
 	})
 }
+
+// handleRestartService restarts one whitelisted service (WHM Restart Services).
+func (a *app) handleRestartService(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requireAdmin(w, r); !ok {
+		return
+	}
+	name := r.PathValue("name")
+	allowed := false
+	for _, group := range knownServices {
+		for _, n := range group {
+			if n == name {
+				allowed = true
+			}
+		}
+	}
+	if !allowed {
+		writeError(w, http.StatusBadRequest, "unknown service")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "systemctl", "restart", name).CombinedOutput()
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "restart "+name+" failed: "+strings.TrimSpace(string(out)))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": name + " restarted"})
+}

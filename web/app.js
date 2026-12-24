@@ -711,7 +711,8 @@ async function servicesCard() {
     const s = await api("/api/services");
     if (!s.available) return `<div class="card"><h2>Server Services</h2><p class="muted">${esc(s.message)}</p></div>`;
     const rows = s.services.map(x => `<tr><td class="mono">${esc(x.name)}</td>
-      <td><span class="pill ${x.status === "active" ? "" : "gray"}">${esc(x.status)}</span></td></tr>`).join("");
+      <td><span class="pill ${x.status === "active" ? "" : "gray"}">${esc(x.status)}</span></td>
+      <td><button class="btn small" data-svcrestart="${esc(x.name)}">Restart</button></td></tr>`).join("");
     return `<div class="card"><h2>Server Services (live via systemctl)</h2>
       <table><thead><tr><th>Service</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (e) {
@@ -1467,13 +1468,104 @@ function screenTerminal() {
 }
 async function screenAdmin() {
   if (!isAdmin()) { $("#main").innerHTML = head("Admin / WHM", "") + `<div class="card">Admin only.</div>`; return; }
-  $("#main").innerHTML = head("Admin / WHM", "Server administration",
-    `<button class="btn primary" id="adminUsersBtn">Manage Users</button>`) +
-    `<div class="card"><h2>Accounts</h2>
-     <p class="muted">Panel users have isolated websites, databases, email, files, backups and cron.
-     Assign hosting packages from Admin → Packages; limits are enforced automatically.</p></div>
-     <div id="svcSlot"></div>`;
-  $("#adminUsersBtn").onclick = () => go("users");
+  $("#main").innerHTML = head("Home", "Loading server…");
+  let d, users, pkgs, svc;
+  try {
+    [d, users, pkgs, svc] = await Promise.all([
+      api("/api/dashboard"), api("/api/users"), api("/api/packages"), api("/api/services")]);
+  } catch (e) { $("#main").innerHTML = head("Home", "") + `<div class="card error">${esc(e.message)}</div>`; return; }
+  const m = d.metrics;
+  const services = svc.services || [];
+  const failed = services.filter(x => x.status !== "active");
+  const fav = [
+    ["👥", "List Accounts", "See every hosting account and open its details.", "users"],
+    ["➕", "Create a New Account", "Set up hosting for a new domain.", "users"],
+    ["💚", "Service Status", "See whether every service is running.", "admin-svc"],
+    ["🔄", "Restart Services", "Restart a service that has stopped responding.", "admin-svc"],
+    ["🧭", "DNS Zone Manager", "Edit the DNS records of any domain on this server.", "dns"],
+    ["📦", "Edit a Package", "Change the limits of a hosting plan.", "packages"],
+    ["🔒", "Manage AutoSSL", "Give every website a free certificate and renew it automatically.", "ssl"],
+    ["📬", "Mail Queue Manager", "See mailboxes, forwarders and webmail.", "email"],
+  ];
+  const tools = [
+    ["⚙️", "Server Configuration", "Terminal, packages, migration, audit log and more.", "terminal"],
+    ["🌐", "Networking Setup", "DNS zones, FTP accounts and IP blocker.", "dns"],
+    ["🛠️", "Service Configuration", "Service manager, PHP, mail and security.", "admin-svc"],
+    ["👤", "Account Functions", "Create, suspend, upgrade and delete accounts.", "users"],
+    ["📦", "Packages", "Create hosting packages with limits.", "packages"],
+    ["🚚", "Migration", "Import a cPanel full backup / cpmove archive.", "migration"],
+    ["🦠", "Malware Scanner", "Scan websites and quarantine findings.", "scanner"],
+    ["💾", "Backups", "Scheduled backups and restore.", "backups"],
+    ["🚀", "Apps", "One-click Node, Python and Laravel apps.", "apps"],
+    ["📜", "Audit Log", "Every admin action, recorded.", "audit"],
+  ];
+  const card = ([icon, name, desc, target]) => `
+    <button class="whm-card" data-whm="${target}">
+      <span class="whm-ico">${icon}</span>
+      <span><b>${esc(name)}</b><br><span class="muted small">${esc(desc)}</span></span>
+    </button>`;
+  const bar = (label, pct, text) => `<div class="stat-row"><div class="top">
+    <span>${esc(label)}</span><b>${esc(text)}</b></div>
+    <div class="bar"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div></div>`;
+  $("#main").innerHTML = `
+    <div class="whm-topbar">
+      <div><span class="muted small">Username</span><br><b>${esc(me.username)}</b></div>
+      <div><span class="muted small">Hostname</span><br><b>${esc(m.hostname)}</b></div>
+      <div><span class="muted small">OS</span><br><b>${esc(m.os)}</b></div>
+      <div><span class="muted small">Panel Version</span><br><b>${esc(m.panelVersion)}</b></div>
+      <div style="flex:1"></div>
+      <div><span class="muted small">Load Averages</span><br><b>${m.load1} ${m.load5} ${m.load15}</b></div>
+      <span class="pill ${failed.length ? "warn" : ""}">${failed.length
+        ? "⚠️ " + failed.length + " service(s) not active" : "● All services running"}</span>
+    </div>
+    <div class="whm-layout">
+      <div>
+        <h1 class="whm-h1">🏠 Home</h1>
+        <h2>Important next steps</h2>
+        <div class="whm-grid">
+          <button class="whm-card accent" data-whm="packages"><span>
+            <b>Create your first package</b><br>
+            <span class="muted small">A package holds the limits that new accounts start with.</span></span></button>
+          <button class="whm-card accent" data-whm="users"><span>
+            <b>Create a hosting account</b><br>
+            <span class="muted small">Add a user, assign a package, then add their website.</span></span></button>
+          <button class="whm-card accent" data-whm="ssl"><span>
+            <b>Issue SSL certificates</b><br>
+            <span class="muted small">Free Let's Encrypt for every website, auto-renewed.</span></span></button>
+          <button class="whm-card accent" data-whm="email"><span>
+            <b>Set up email</b><br>
+            <span class="muted small">Mailboxes with webmail auto-login from the panel.</span></span></button>
+        </div>
+        <h2>Favorites</h2>
+        <div class="whm-grid">${fav.map(card).join("")}</div>
+        <h2>Tools</h2>
+        <div class="whm-grid">${tools.map(card).join("")}</div>
+        <div id="svcSlot"></div>
+      </div>
+      <aside>
+        <div class="card"><h2>Statistics</h2>
+          <div class="kv"><span>Primary IP Address</span><b>${esc(m.ip || "—")}</b></div>
+          <div class="kv"><span>Accounts</span><span>${(users.users || []).length}</span></div>
+          <div class="kv"><span>Domains</span><span>${d.counts.websites}</span></div>
+          <div class="kv"><span>Packages</span><span>${(pkgs.packages || []).length}</span></div>
+          <div class="kv"><span>Uptime</span><span>${fmtUptime(m.uptimeSeconds)}</span></div>
+          ${bar("CPU", m.cpuPercent, m.cpuPercent + "%")}
+          ${bar("Memory", m.memPercent, fmtBytes(m.memUsedMB * 1048576) + " / " + fmtBytes(m.memTotalMB * 1048576))}
+          ${bar("Disk", m.diskPercent, m.diskUsedGB + " GB / " + m.diskTotalGB + " GB")}
+        </div>
+        <div class="card"><h2>Server Information</h2>
+          <div class="kv"><span>Hostname</span><span>${esc(m.hostname)}</span></div>
+          <div class="kv"><span>Operating System</span><span>${esc(m.os)}</span></div>
+          <div class="kv"><span>CPU Cores</span><span>${m.cpuCount}</span></div>
+          <div class="kv"><span>Panel</span><span>PexoraPanel v${esc(m.panelVersion)} (Free)</span></div>
+        </div>
+      </aside>
+    </div>`;
+  document.querySelectorAll("[data-whm]").forEach(b => b.onclick = () => {
+    if (b.dataset.whm === "admin-svc") {
+      document.querySelector("#svcSlot").scrollIntoView({ behavior: "smooth" });
+    } else go(b.dataset.whm);
+  });
   $("#svcSlot").innerHTML = await servicesCard();
 }
 function screenInstall() {
@@ -1511,7 +1603,7 @@ async function boot() {
     $("#whoami").textContent = me.username + " (" + (me.role || "admin") + ")";
     document.querySelector(".mode-switch").style.display =
       (isAdmin() && me.panel === "combined") ? "" : "none";
-    if (me.panel === "admin") { mode = "admin"; }
+    if (me.panel === "admin") { mode = "admin"; document.body.classList.add("admin-mode"); }
     $("#easyToggle").textContent = easy ? "Easy" : "Pro";
     refreshBell();
     go(me.panel === "admin" ? "admin" : "dashboard");
@@ -1528,7 +1620,16 @@ $("#loginForm").addEventListener("submit", async e => {
       body: { username: $("#loginUser").value, password: $("#loginPass").value,
         totp: $("#loginTotp").value } });
     csrf = r.csrf;
-    await boot();
+    await document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-svcrestart]");
+  if (!b) return;
+  b.disabled = true; b.textContent = "Restarting…";
+  try {
+    const r = await api("/api/services/" + b.dataset.svcrestart + "/restart", { method: "POST", body: {} });
+    toast(r.message); SCREENS[screen]();
+  } catch (err) { toast(err.message); b.disabled = false; b.textContent = "Restart"; }
+});
+boot();
   } catch (err) {
     if (err.data && err.data.totpRequired) $("#totpLabel").classList.remove("hidden");
     $("#loginError").textContent = err.message;

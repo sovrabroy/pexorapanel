@@ -205,3 +205,21 @@ body.dark .crumbs button{color:var(--accent)}
 .ce-status{display:flex;gap:18px;padding:8px 16px;background:#07231b;border-top:1px solid #1c3a2f;
   font-size:12.5px;color:#9fc4b2}
 textarea.editor{width:100%}
+
+/* WHM-style admin home (DPanel/WHM layout) */
+body.admin-mode .sidebar{background:linear-gradient(180deg,#0d1b3e,#12265a);color:#dbe6ff}
+body.admin-mode .side-item{color:#c7d5f5}
+body.admin-mode .side-item:hover,body.admin-mode .side-item.active{background:rgba(255,255,255,.12);color:#fff}
+body.admin-mode .side-label{color:#7f96c9}
+.whm-topbar{display:flex;gap:34px;align-items:center;background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;padding:13px 20px;margin-bottom:20px;flex-wrap:wrap}
+.whm-layout{display:grid;grid-template-columns:1fr 330px;gap:22px;align-items:start}
+@media(max-width:1100px){.whm-layout{grid-template-columns:1fr}}
+.whm-h1{font-size:30px;margin:4px 0 14px}
+.whm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:12px 0 26px}
+.whm-card{display:flex;gap:14px;align-items:flex-start;text-align:left;background:var(--surface);
+  border:1px solid var(--border);border-radius:14px;padding:18px;cursor:pointer;color:var(--text);
+  font:inherit;transition:border-color .15s,transform .15s}
+.whm-card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.whm-card.accent{border-left:4px solid #f97316}
+.whm-ico{font-size:22px;line-height:1.2}

@@ -258,6 +258,7 @@ func main() {
 	mux.HandleFunc("DELETE /api/backups", a.auth(a.handleDeleteBackup))
 	mux.HandleFunc("POST /api/backups/restore", a.auth(a.handleRestoreBackup))
 	mux.HandleFunc("GET /api/services", a.auth(a.handleServices))
+	mux.HandleFunc("POST /api/services/{name}/restart", a.auth(a.handleRestartService))
 	mux.HandleFunc("POST /api/terminal", a.auth(a.handleTerminal))
 	// SSL (v0.2)
 	mux.HandleFunc("GET /api/ssl", a.auth(a.handleSSLStatus))
