@@ -564,7 +564,8 @@ EOF
       chown -R nginx:nginx /usr/share/roundcubemail "$DATA_DIR/roundcube" 2>/dev/null || \
         chown -R www-data:www-data /usr/share/roundcubemail "$DATA_DIR/roundcube" 2>/dev/null || true
       # Initialise SQLite schema if php sqlite is available.
-      php -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
+      PHP_BIN="$(command -v php || command -v php83 || ls /opt/remi/php83/root/usr/bin/php 2>/dev/null || echo php)"
+      "$PHP_BIN" -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
       chown -R nginx:nginx "$DATA_DIR/roundcube" 2>/dev/null || true
     else
       echo "WARNING: Roundcube download failed — check internet/DNS."
@@ -594,10 +595,15 @@ if [ "$DRY_RUN" -eq 0 ] && [ -d /usr/share/roundcubemail ]; then
 \$config['language'] = 'en_US';
 EOF
     if [ ! -f "$DATA_DIR/roundcube/roundcube.db" ]; then
-      php -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
+      PHP_BIN="$(command -v php || command -v php83 || ls /opt/remi/php83/root/usr/bin/php 2>/dev/null || echo php)"
+      "$PHP_BIN" -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
     fi
   elif ! grep -q pexora_autologin "$RC_CONF"; then
     echo "\$config['plugins'][] = 'pexora_autologin';" >> "$RC_CONF"
+  fi
+  if [ ! -f "$DATA_DIR/roundcube/roundcube.db" ]; then
+    PHP_BIN="$(command -v php || command -v php83 || ls /opt/remi/php83/root/usr/bin/php 2>/dev/null || echo php)"
+    "$PHP_BIN" -r '$db=new PDO("sqlite:'"$DATA_DIR"'/roundcube/roundcube.db"); $db->exec(file_get_contents("/usr/share/roundcubemail/SQL/sqlite.initial.sql"));' 2>/dev/null || true
   fi
   chown -R nginx:nginx "$DATA_DIR/roundcube" /usr/share/roundcubemail/temp /usr/share/roundcubemail/logs 2>/dev/null || \
     chown -R www-data:www-data "$DATA_DIR/roundcube" 2>/dev/null || true
