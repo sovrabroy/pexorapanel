@@ -134,7 +134,7 @@ if [ "$FAMILY" = "rhel" ]; then
     # Multiple PHP versions on AlmaLinux need the Remi repo (auto).
     log "Adding Remi repo for multiple PHP versions"
     run dnf install -y https://rpms.remirepo.net/enterprise/remi-release-9.rpm || echo "WARNING: Remi repo install failed — single PHP version only."
-    run dnf install -y php81-php-fpm php82-php-fpm php83-php-fpm php84-php-fpm || echo "WARNING: multi-PHP install failed — check Remi repo."
+    run dnf install -y php81-php-fpm php82-php-fpm php83-php-fpm php83-php-cli php83-php-pdo php83-php-sqlite3 php84-php-fpm || echo "WARNING: multi-PHP install failed — check Remi repo."
     run_sh "systemctl enable --now php81-php-fpm php82-php-fpm php83-php-fpm php84-php-fpm || true"
   else
     echo "Multi-PHP skipped (--without-multiphp/--minimal): distro PHP only."
