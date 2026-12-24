@@ -1,6 +1,6 @@
 {
-  "version": "1.3.6",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.6",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.6/pexorapanel-v1.3.6-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.3.6 \u2014 SELinux docroot context (httpd_sys_rw_content_t) + booleans on Alma/RHEL, placeholder index recreated when docroot empty."
+  "version": "1.3.7",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.7",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.7/pexorapanel-v1.3.7-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.3.7 \u2014 HTTPS vhost served whenever a certificate exists (no Force HTTPS toggle needed after SSL issue)."
 }

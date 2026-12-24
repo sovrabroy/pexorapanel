@@ -489,7 +489,7 @@ func nginxVhostSuspended(w *Website, docRoot string, suspended bool) string {
 }
 `, w.Domain, w.Domain)
 	}
-	https := w.ForceHTTPS && w.SSLCertPath != "" && w.SSLKeyPath != ""
+	https := w.SSLCertPath != "" && w.SSLKeyPath != ""
 	root := docRoot
 	if w.PublicDir != "" {
 		root = docRoot + "/" + w.PublicDir
