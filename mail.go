@@ -697,3 +697,43 @@ func (a *app) handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 		"guidance": "Add these records at your DNS provider (where the domain's nameservers point). DNS changes can take minutes to hours. Email deliverability also needs a PTR/rDNS record for the server IP and a clean IP reputation — the panel cannot set those for you.",
 	})
 }
+
+// handleWebmailSSO: cPanel-style auto-login. Panel writes a one-time
+// token (60s) that the Roundcube pexora_autologin plugin exchanges for a
+// Dovecot master-user login. Mailbox password is never changed/shown.
+func (a *app) handleWebmailSSO(w http.ResponseWriter, r *http.Request) {
+	p := a.principal(r)
+	id := r.PathValue("id")
+	var mb *Mailbox
+	for _, m := range a.store.snapshot().Mailboxes {
+		if m.ID == id && a.owns(p, m.Owner) {
+			mb = m
+		}
+	}
+	if mb == nil {
+		writeError(w, http.StatusNotFound, "mailbox not found")
+		return
+	}
+	if mb.Status != "active" {
+		writeError(w, http.StatusForbidden, "mailbox is suspended")
+		return
+	}
+	token, err := randomToken(32)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	dir := filepath.Join(a.cfg.dataDir, "webmail-tokens")
+	if err := os.MkdirAll(dir, 0o770); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	content := mb.Address + "\n" + fmt.Sprint(time.Now().Add(60*time.Second).Unix()) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, token), []byte(content), 0o640); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	a.audit(p.Username, p.Role, "webmail.sso", mb.Address, "", clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true,
+		"url": toolsURL(r, "/webmail/?_task=login&_action=login&pexora_token="+token)})
+}

@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.7/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.0/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -381,6 +381,119 @@ EOF
     systemctl enable opendkim 2>/dev/null || true
     systemctl restart opendkim 2>/dev/null || true
   fi
+fi
+
+# --- Mail stack wiring: Postfix virtual + Dovecot auth + webmail SSO ---
+if [ "$DRY_RUN" -eq 0 ]; then
+  log "Wiring Postfix/Dovecot mail stack + webmail auto-login"
+  mkdir -p "$DATA_DIR/webmail-tokens" /etc/dovecot /etc/postfix
+  chown root:nginx "$DATA_DIR/webmail-tokens" 2>/dev/null || chown root:www-data "$DATA_DIR/webmail-tokens" 2>/dev/null || true
+  chmod 770 "$DATA_DIR/webmail-tokens"
+  # Dovecot master user for panel->webmail SSO (password never shown).
+  if [ ! -f /opt/pexorapanel/webmail-master ]; then
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /opt/pexorapanel/webmail-master
+  fi
+  MASTER_PASS="$(cat /opt/pexorapanel/webmail-master)"
+  chown root:nginx /opt/pexorapanel/webmail-master 2>/dev/null || chown root:www-data /opt/pexorapanel/webmail-master 2>/dev/null || true
+  chmod 640 /opt/pexorapanel/webmail-master
+  if command -v doveadm >/dev/null 2>&1; then
+    MASTER_HASH="$(doveadm pw -s SHA512-CRYPT -p "$MASTER_PASS")"
+    echo "pexoramaster:$MASTER_HASH" > /etc/dovecot/pexora-master
+    chmod 600 /etc/dovecot/pexora-master
+  fi
+  touch /etc/dovecot/pexora-users /etc/postfix/virtual_mailbox_maps \
+        /etc/postfix/virtual_alias_maps /etc/postfix/virtual_mailbox_domains
+  chmod 600 /etc/dovecot/pexora-users
+  cat > /etc/dovecot/conf.d/99-pexora.conf <<EOF
+protocols = imap pop3 lmtp
+mail_location = maildir:$DATA_DIR/mail/%d/%n/Maildir
+mail_uid = 5000
+mail_gid = 5000
+first_valid_uid = 5000
+auth_mechanisms = plain login
+auth_master_user_separator = *
+passdb {
+  driver = passwd-file
+  args = scheme=SHA512-CRYPT /etc/dovecot/pexora-users
+}
+passdb {
+  driver = passwd-file
+  args = /etc/dovecot/pexora-master
+  master = yes
+  pass = yes
+}
+userdb {
+  driver = passwd-file
+  args = /etc/dovecot/pexora-users
+  default_fields = uid=5000 gid=5000 home=$DATA_DIR/mail/%d/%n
+}
+service auth {
+  unix_listener /var/spool/postfix/private/auth {
+    mode = 0660
+    user = postfix
+    group = postfix
+  }
+}
+ssl = yes
+ssl_cert = <$DATA_DIR/panel-tls/panel.crt
+ssl_key = <$DATA_DIR/panel-tls/panel.key
+EOF
+  mkdir -p "$DATA_DIR/panel-tls"
+  if [ ! -f "$DATA_DIR/panel-tls/panel.crt" ]; then
+    openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+      -keyout "$DATA_DIR/panel-tls/panel.key" -out "$DATA_DIR/panel-tls/panel.crt" \
+      -subj "/CN=pexorapanel" >/dev/null 2>&1 || true
+  fi
+  if command -v postconf >/dev/null 2>&1; then
+    postconf -e "virtual_mailbox_domains = hash:/etc/postfix/virtual_mailbox_domains" \
+      "virtual_mailbox_maps = hash:/etc/postfix/virtual_mailbox_maps" \
+      "virtual_alias_maps = hash:/etc/postfix/virtual_alias_maps" \
+      "virtual_mailbox_base = $DATA_DIR/mail" \
+      "virtual_uid_maps = static:5000" "virtual_gid_maps = static:5000" \
+      "virtual_transport = lmtp:unix:private/dovecot-lmtp" \
+      "smtpd_sasl_type = dovecot" "smtpd_sasl_path = private/auth" \
+      "smtpd_sasl_auth_enable = yes" \
+      "smtpd_recipient_restrictions = permit_sasl_authenticated, permit_mynetworks, reject_unauth_destination" \
+      "milter_default_action = accept" "milter_protocol = 6" \
+      "smtpd_milters = inet:localhost:8891" "non_smtpd_milters = inet:localhost:8891" || true
+    postmap /etc/postfix/virtual_mailbox_maps /etc/postfix/virtual_alias_maps \
+            /etc/postfix/virtual_mailbox_domains 2>/dev/null || true
+  fi
+  systemctl restart dovecot postfix 2>/dev/null || true
+  # Roundcube autologin plugin (one-time panel token -> master login).
+  for RC_DIR in /usr/share/roundcubemail /usr/share/roundcube; do
+    if [ -d "$RC_DIR/plugins" ]; then
+      mkdir -p "$RC_DIR/plugins/pexora_autologin"
+      cat > "$RC_DIR/plugins/pexora_autologin/pexora_autologin.php" <<'PHP'
+<?php
+class pexora_autologin extends rcube_plugin {
+  public $task = 'login';
+  function init() { $this->add_hook('authenticate', [$this, 'authenticate']); }
+  function authenticate($args) {
+    $token = rcube_utils::get_input_value('pexora_token', rcube_utils::INPUT_GET);
+    if (!$token || !preg_match('/^[a-f0-9]+$/', $token)) return $args;
+    $file = '/var/lib/pexorapanel/webmail-tokens/' . $token;
+    if (!is_readable($file)) return $args;
+    $lines = file($file, FILE_IGNORE_NEW_LINES);
+    @unlink($file);
+    if (count($lines) < 2 || (int)$lines[1] < time()) return $args;
+    $master = trim(@file_get_contents('/opt/pexorapanel/webmail-master'));
+    if ($master === '') return $args;
+    $args['user'] = trim($lines[0]) . '*pexoramaster';
+    $args['pass'] = $master;
+    $args['valid'] = true;
+    return $args;
+  }
+}
+PHP
+      if [ -f "$RC_DIR/config/config.inc.php" ] && ! grep -q pexora_autologin "$RC_DIR/config/config.inc.php"; then
+        sed -i "s/\['archive', 'zipdownload'\]/['archive', 'zipdownload', 'pexora_autologin']/" \
+          "$RC_DIR/config/config.inc.php" || true
+        grep -q pexora_autologin "$RC_DIR/config/config.inc.php" || \
+          echo "\$config['plugins'][] = 'pexora_autologin';" >> "$RC_DIR/config/config.inc.php"
+      fi
+    fi
+  done
 fi
 
 # --- phpMyAdmin + webmail tools server (https://<ip>:2086) ---

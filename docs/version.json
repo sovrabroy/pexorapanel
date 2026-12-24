@@ -1,6 +1,6 @@
 {
-  "version": "1.3.7",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.7",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.7/pexorapanel-v1.3.7-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.3.7 \u2014 HTTPS vhost served whenever a certificate exists (no Force HTTPS toggle needed after SSL issue)."
+  "version": "1.4.0",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.0",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.0/pexorapanel-v1.4.0-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.4.0 \u2014 cPanel-style webmail auto-login from panel (one-time token + Dovecot master user, mailbox password unchanged), Postfix/Dovecot mail stack fully wired by installer, HTTPS vhost whenever cert exists."
 }

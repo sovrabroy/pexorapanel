@@ -882,6 +882,7 @@ async function screenEmail() {
     <td>${m.quotaMb ? m.quotaMb + " MB" : "Unlimited"}</td>
     <td><span class="pill ${m.status === "active" ? "" : "warn"}">${esc(m.status)}</span></td>
     <td><div class="row-actions">
+      <button class="btn small primary" data-mbwebmail="${m.id}">📬 Webmail</button>
       <button class="btn small" data-mbpass="${m.id}" data-addr="${esc(m.address)}">Password</button>
       <button class="btn small" data-mbtoggle="${m.id}" data-status="${m.status}">${m.status === "active" ? "Suspend" : "Activate"}</button>
       <button class="btn small danger" data-mbdel="${m.id}" data-addr="${esc(m.address)}">Delete</button>
@@ -952,6 +953,12 @@ async function screenEmail() {
       } catch (e) { toast(e.message); }
     };
   };
+  document.querySelectorAll("[data-mbwebmail]").forEach(b => b.onclick = async () => {
+    try {
+      const r = await api("/api/email/mailboxes/" + b.dataset.mbwebmail + "/webmail", { method: "POST", body: {} });
+      window.open(r.url, "_blank");
+    } catch (e) { toast(e.message); }
+  });
   document.querySelectorAll("[data-mbtoggle]").forEach(b => b.onclick = async () => {
     try {
       await api("/api/email/mailboxes/" + b.dataset.mbtoggle, { method: "PATCH",

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.3.7"
+const version = "1.4.0"
 
 //go:embed web
 var webFS embed.FS
@@ -279,6 +279,7 @@ func main() {
 	mux.HandleFunc("POST /api/email/mailboxes", a.auth(a.handleCreateMailbox))
 	mux.HandleFunc("PATCH /api/email/mailboxes/{id}", a.auth(a.handleUpdateMailbox))
 	mux.HandleFunc("DELETE /api/email/mailboxes/{id}", a.auth(a.handleDeleteMailbox))
+	mux.HandleFunc("POST /api/email/mailboxes/{id}/webmail", a.auth(a.handleWebmailSSO))
 	mux.HandleFunc("POST /api/email/forwarders", a.auth(a.handleCreateForwarder))
 	mux.HandleFunc("DELETE /api/email/forwarders/{id}", a.auth(a.handleDeleteForwarder))
 	mux.HandleFunc("GET /api/email/dns", a.auth(a.handleDNSRecords))
