@@ -202,13 +202,16 @@ if [ -n "$BINARY_SRC" ]; then
     echo "ERROR: --binary file not found: $BINARY_SRC" >&2
     exit 1
   fi
-  run install -m 0755 "$BINARY_SRC" "$BIN_DEST"
+  run install -m 0755 "$BINARY_SRC" "$BIN_DEST.new"
 elif [ -f "./pexorapanel" ]; then
-  run install -m 0755 "./pexorapanel" "$BIN_DEST"
+  run install -m 0755 "./pexorapanel" "$BIN_DEST.new"
 else
-  run curl -fsSL -o "$BIN_DEST" "$BINARY_URL"
-  run chmod 0755 "$BIN_DEST"
+  run curl -fsSL -o "$BIN_DEST.new" "$BINARY_URL"
+  run chmod 0755 "$BIN_DEST.new"
 fi
+# Atomic replace: overwriting a running binary fails (text file busy),
+# renaming over it works and the service restart below picks up v-new.
+run mv -f "$BIN_DEST.new" "$BIN_DEST"
 
 # --- Admin password: generate once, keep in a root-only env file ---
 ENV_FILE="$PANEL_HOME/panel.env"
