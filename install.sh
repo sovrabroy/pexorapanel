@@ -47,9 +47,10 @@ DATA_DIR="/var/lib/pexorapanel"
 BIN_DEST="/usr/local/bin/pexorapanel"
 UNIT_DEST="/etc/systemd/system/pexorapanel.service"
 PORT="2083"
+ADMIN_PORT="2087"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.0.0/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.1.0/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -224,6 +225,8 @@ PEXORA_ADMIN_USER=$ADMIN_USER
 PEXORA_ADMIN_PASSWORD=$ADMIN_PASSWORD
 PEXORA_DATA_DIR=$DATA_DIR
 PEXORA_ADDR=:$PORT
+PEXORA_ADMIN_ADDR=:$ADMIN_PORT
+PEXORA_TERMINAL=1
 PEXORA_TLS_SELF_SIGNED=1
 PEXORA_MYSQL_ADMIN_USER=pexorapanel
 PEXORA_MAIL_DIR=$DATA_DIR/mail
@@ -299,22 +302,29 @@ ReadWritePaths=$DATA_DIR
 WantedBy=multi-user.target
 EOF
 fi
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ] && ! grep -q '^PEXORA_ADMIN_ADDR=' "$ENV_FILE"; then
+  echo "PEXORA_ADMIN_ADDR=:$ADMIN_PORT" >> "$ENV_FILE"
+fi
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$ENV_FILE" ] && ! grep -q '^PEXORA_TERMINAL=' "$ENV_FILE"; then
+  echo "PEXORA_TERMINAL=1" >> "$ENV_FILE"
+fi
 run systemctl daemon-reload
 run systemctl enable pexorapanel
 run systemctl restart pexorapanel
 
 # --- Firewall: open panel port if a firewall is present ---
-log "Opening firewall port $PORT (if firewalld/ufw is present)"
+log "Opening firewall ports $PORT (user) and $ADMIN_PORT (admin) if firewalld/ufw is present"
 if command -v firewall-cmd >/dev/null 2>&1; then
-  run firewall-cmd --permanent --add-port="${PORT}/tcp" || true
+  run firewall-cmd --permanent --add-port="${PORT}/tcp" --add-port="${ADMIN_PORT}/tcp" || true
   run firewall-cmd --reload || true
 elif command -v ufw >/dev/null 2>&1; then
   run ufw allow "${PORT}/tcp" || true
+  run ufw allow "${ADMIN_PORT}/tcp" || true
 else
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] no firewalld/ufw detected on this machine — would open ${PORT}/tcp if present"
+    echo "[dry-run] no firewalld/ufw detected on this machine — would open ${PORT}/tcp and ${ADMIN_PORT}/tcp if present"
   else
-    echo "No firewalld/ufw found — make sure port $PORT is open in your cloud firewall."
+    echo "No firewalld/ufw found — make sure ports $PORT and $ADMIN_PORT are open in your cloud firewall."
   fi
 fi
 
@@ -325,7 +335,8 @@ log "PexoraPanel installed"
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] No changes were made. Re-run without --dry-run as root to install."
 else
-  echo "Login URL : https://${SERVER_IP}:${PORT}  (self-signed cert — browser will warn; add a real cert via PEXORA_TLS_CERT/KEY)"
+  echo "Admin URL : https://${SERVER_IP}:${ADMIN_PORT}  (WHM-style admin panel; self-signed cert — browser will warn)"
+  echo "User URL  : https://${SERVER_IP}:${PORT}  (user panel for hosting accounts)"
   echo "Username  : $ADMIN_USER"
   if [ -n "$ADMIN_PASSWORD" ]; then
     echo "Password  : $ADMIN_PASSWORD"

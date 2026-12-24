@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -57,14 +58,14 @@ func clientIP(r *http.Request) string {
 // require the X-CSRF-Token header matching the session.
 func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, _ := r.Cookie("pexora_session")
-		var token string
-		if cookie != nil {
-			token = cookie.Value
-		}
-		sess := a.sessions.get(token)
+		sess := a.sessionOf(r)
 		if sess == nil {
 			writeError(w, http.StatusUnauthorized, "login required")
+			return
+		}
+		if mode := panelModeOf(r); mode != "combined" && sess.Role != mode {
+			writeError(w, http.StatusForbidden,
+				"this account belongs to the "+sess.Role+" panel — please sign in there")
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -78,7 +79,7 @@ func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *app) sessionOf(r *http.Request) *session {
-	cookie, _ := r.Cookie("pexora_session")
+	cookie, _ := r.Cookie(sessionCookieName(panelModeOf(r)))
 	if cookie == nil {
 		return nil
 	}
@@ -122,6 +123,17 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
+	if mode := panelModeOf(r); mode != "combined" && role != mode {
+		a.limiter.recordFailure(ip)
+		if role == "admin" {
+			writeError(w, http.StatusForbidden,
+				"this is the user panel — admin accounts sign in on the admin port (2087)")
+		} else {
+			writeError(w, http.StatusForbidden,
+				"this is the admin panel — user accounts sign in on the user port (2083)")
+		}
+		return
+	}
 	if ok, required := a.checkSecondFactor(body.Username, body.TOTP); required && !ok {
 		a.limiter.recordFailure(ip)
 		if body.TOTP == "" {
@@ -140,7 +152,7 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: "pexora_session", Value: token, Path: "/",
+		Name: sessionCookieName(panelModeOf(r)), Value: token, Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: a.cfg.cookieSecure, MaxAge: 12 * 3600,
 	})
@@ -148,10 +160,10 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie("pexora_session"); err == nil {
+	if cookie, err := r.Cookie(sessionCookieName(panelModeOf(r))); err == nil {
 		a.sessions.delete(cookie.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: "pexora_session", Value: "", Path: "/", HttpOnly: true, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(panelModeOf(r)), Value: "", Path: "/", HttpOnly: true, MaxAge: -1})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -161,7 +173,7 @@ func (a *app) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "username": sess.Username, "role": p.Role, "csrf": sess.CSRF,
 		"version": version, "terminalEnabled": a.cfg.terminalEnabled,
-		"panelTLS": a.cfg.tlsEnabled,
+		"panelTLS": a.cfg.tlsEnabled, "panel": panelModeOf(r),
 	})
 }
 
@@ -520,6 +532,110 @@ func (a *app) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, target)
 }
 
+// --- File editor (v1.1): read/write text files up to 1 MB ---
+
+const maxEditBytes = 1 << 20
+
+func (a *app) handleReadFileContent(w http.ResponseWriter, r *http.Request) {
+	_, docRoot, ok := a.siteFromQuery(w, r)
+	if !ok {
+		return
+	}
+	target, err := safeJoin(docRoot, r.URL.Query().Get("path"))
+	if err != nil || target == docRoot {
+		writeError(w, http.StatusBadRequest, "invalid file path")
+		return
+	}
+	info, err := os.Stat(target)
+	if err != nil || info.IsDir() {
+		writeError(w, http.StatusNotFound, "file not found")
+		return
+	}
+	if info.Size() > maxEditBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "file is larger than 1 MB — download it to edit")
+		return
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if bytes.Contains(data, []byte{0}) {
+		writeError(w, http.StatusUnsupportedMediaType, "binary file — cannot edit in the panel")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "path": r.URL.Query().Get("path"),
+		"content": string(data), "size": info.Size(),
+		"modTime": info.ModTime().UTC().Format(time.RFC3339),
+	})
+}
+
+func (a *app) handleWriteFileContent(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Site    string `json:"site"`
+		Path    string `json:"path"`
+		Content string `json:"content"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if len(body.Content) > maxEditBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "content is larger than 1 MB")
+		return
+	}
+	site := a.websiteFor(r, body.Site)
+	if site == nil {
+		writeError(w, http.StatusNotFound, "website not found")
+		return
+	}
+	docRoot := a.store.docRoot(site)
+	target, err := safeJoin(docRoot, body.Path)
+	if err != nil || target == docRoot {
+		writeError(w, http.StatusBadRequest, "invalid file path")
+		return
+	}
+	info, err := os.Stat(target)
+	if err != nil || info.IsDir() {
+		writeError(w, http.StatusNotFound, "file not found")
+		return
+	}
+	// Atomic save: write temp in same dir, keep original permissions.
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".pexora-edit-*")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.WriteString(body.Content); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := os.Rename(tmpName, target); err != nil {
+		os.Remove(tmpName)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	p := a.principal(r)
+	a.audit(p.Username, p.Role, "file.edit", site.Domain, body.Path, clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": body.Path, "size": len(body.Content)})
+}
+
 func (a *app) handleRenameFile(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Site    string `json:"site"`
@@ -763,48 +879,87 @@ func (a *app) handleServices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "available": true, "services": out})
 }
 
-// Terminal is OFF unless PEXORA_TERMINAL=1, and even then only exact
-// allowlisted read-only commands run, without a shell.
-var terminalAllowlist = map[string][]string{
-	"whoami":   {"whoami"},
-	"hostname": {"hostname"},
-	"uptime":   {"uptime"},
-	"date":     {"date"},
-	"id":       {"id"},
-	"uname -a": {"uname", "-a"},
-	"df -h":    {"df", "-h"},
-	"free -h":  {"free", "-h"},
-}
-
+// Terminal (v1.1): a real shell for the admin, like WHM Terminal.
+// Admin role only, and in split mode only reachable on the admin port
+// (2087) because user sessions cannot exist there. Commands run as the
+// panel service user (unprivileged), 30s timeout, output capped, every
+// command audit-logged. Disable with PEXORA_TERMINAL=0.
 func (a *app) handleTerminal(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireAdmin(w, r); !ok {
+	p, ok := a.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	if !a.cfg.terminalEnabled {
-		writeError(w, http.StatusForbidden, "terminal is disabled (set PEXORA_TERMINAL=1 to enable read-only commands)")
+		writeError(w, http.StatusForbidden, "terminal is disabled (set PEXORA_TERMINAL=1 in the panel env and restart)")
 		return
 	}
 	var body struct {
 		Command string `json:"command"`
+		Cwd     string `json:"cwd"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	argv, ok := terminalAllowlist[strings.TrimSpace(body.Command)]
-	if !ok {
-		allowed := make([]string, 0, len(terminalAllowlist))
-		for k := range terminalAllowlist {
-			allowed = append(allowed, k)
+	cmdLine := strings.TrimSpace(body.Command)
+	if cmdLine == "" {
+		writeError(w, http.StatusBadRequest, "empty command")
+		return
+	}
+	if len(cmdLine) > 4000 {
+		writeError(w, http.StatusBadRequest, "command too long")
+		return
+	}
+	cwd := body.Cwd
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		cwd = a.cfg.dataDir
+	}
+	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
+		cwd = a.cfg.dataDir
+	}
+	// Track `cd` so the terminal feels stateful between commands.
+	if cmdLine == "cd" || strings.HasPrefix(cmdLine, "cd ") {
+		dest := strings.TrimSpace(strings.TrimPrefix(cmdLine, "cd"))
+		if dest == "" || dest == "~" {
+			dest = a.cfg.dataDir
 		}
-		writeError(w, http.StatusBadRequest, "command not allowed. Allowed: "+strings.Join(allowed, ", "))
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(cwd, dest)
+		}
+		dest = filepath.Clean(dest)
+		if info, err := os.Stat(dest); err == nil && info.IsDir() {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": "", "cwd": dest, "exitCode": 0})
+		} else {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true,
+				"output": "cd: no such directory: " + dest + "\n", "cwd": cwd, "exitCode": 1})
+		}
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	a.audit(p.Username, p.Role, "terminal", cwd, cmdLine, clientIP(r))
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput()
-	if err != nil && len(out) == 0 {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
+	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", cmdLine)
+	cmd.Dir = cwd
+	cmd.Env = append(os.Environ(), "TERM=dumb", "HOME="+a.cfg.dataDir)
+	out, err := cmd.CombinedOutput()
+	exitCode := 0
+	if err != nil {
+		if ee, isExit := err.(*exec.ExitError); isExit {
+			exitCode = ee.ExitCode()
+		} else if ctx.Err() == context.DeadlineExceeded {
+			out = append(out, []byte("\n[command timed out after 30s]\n")...)
+			exitCode = 124
+		} else {
+			exitCode = 1
+			if len(out) == 0 {
+				out = []byte(err.Error() + "\n")
+			}
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": string(out)})
+	const maxOut = 256 << 10
+	if len(out) > maxOut {
+		out = append(out[:maxOut], []byte("\n[output truncated]\n")...)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "output": string(out), "cwd": cwd, "exitCode": exitCode,
+	})
 }

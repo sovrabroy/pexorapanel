@@ -336,11 +336,13 @@ async function screenFiles() {
   }).join(" / ");
   const rows = data.entries.map(e => `<tr>
     <td>${e.isDir ? "📁" : "📄"} ${e.isDir
-      ? `<a href="#" data-open="${esc(e.path)}"><b>${esc(e.name)}</b></a>` : esc(e.name)}</td>
+      ? `<a href="#" data-open="${esc(e.path)}"><b>${esc(e.name)}</b></a>`
+      : `<a href="#" data-edit="${esc(e.path)}">${esc(e.name)}</a>`}</td>
     <td>${e.isDir ? "—" : fmtBytes(e.size)}</td>
     <td class="muted">${esc(e.modTime.replace("T", " ").slice(0, 16))}</td>
     <td><div class="row-actions">
-      ${e.isDir ? "" : `<button class="btn small" data-dl="${esc(e.path)}">Download</button>`}
+      ${e.isDir ? "" : `<button class="btn small primary" data-edit="${esc(e.path)}">Edit</button>
+      <button class="btn small" data-dl="${esc(e.path)}">Download</button>`}
       <button class="btn small" data-rename="${esc(e.path)}" data-name="${esc(e.name)}">Rename</button>
       <button class="btn small danger" data-del="${esc(e.path)}">Delete</button>
     </div></td></tr>`).join("");
@@ -365,6 +367,42 @@ async function screenFiles() {
     a.onclick = ev => { ev.preventDefault(); filePath = a.dataset.open; screenFiles(); });
   document.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => {
     location.href = `/api/files/download?site=${fileSite}&path=${encodeURIComponent(b.dataset.dl)}`;
+  });
+  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = async ev => {
+    ev.preventDefault();
+    const path = b.dataset.edit;
+    try {
+      const d = await api(`/api/files/content?site=${fileSite}&path=${encodeURIComponent(path)}`);
+      openModal(`<h2>✏️ ${esc(path)}</h2>
+        <p class="muted small">${fmtBytes(d.size)} · Ctrl+S to save</p>
+        <textarea id="editorArea" class="editor" spellcheck="false"></textarea>
+        <div class="modal-actions">
+          <span class="muted small" id="editorStatus" style="margin-right:auto"></span>
+          <button class="btn" id="mCancel">Close</button>
+          <button class="btn primary" id="mSave">Save</button></div>`, true);
+      const area = $("#editorArea");
+      area.value = d.content;
+      area.focus();
+      const save = async () => {
+        $("#editorStatus").textContent = "Saving…";
+        try {
+          const r = await api("/api/files/content", { method: "PUT",
+            body: { site: fileSite, path, content: area.value } });
+          $("#editorStatus").textContent = "Saved ✓ " + fmtBytes(r.size);
+          toast("Saved " + path);
+        } catch (e) { $("#editorStatus").textContent = e.message; }
+      };
+      $("#mSave").onclick = save;
+      area.onkeydown = e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const st = area.selectionStart;
+          area.setRangeText("  ", st, area.selectionEnd, "end");
+        }
+      };
+      $("#mCancel").onclick = () => { closeModal(); screenFiles(); };
+    } catch (e) { toast(e.message); }
   });
   document.querySelectorAll("[data-rename]").forEach(b => b.onclick = () => {
     openModal(`<h2>Rename</h2><label>New name<input id="mName" value="${esc(b.dataset.name)}"></label>
@@ -1076,28 +1114,47 @@ async function screenAccount() {
 function screenTerminal() {
   const enabled = me.terminalEnabled;
   $("#main").innerHTML = head("Terminal", enabled
-    ? "Read-only allowlisted commands only"
-    : "Disabled by default for safety") + `
-    <div class="card">
-      ${enabled ? "" : `<div class="notice">Terminal is <b>off</b>. Enable read-only commands by
-        starting the panel with <span class="mono">PEXORA_TERMINAL=1</span>.</div><br>`}
-      <pre class="term" id="termOut">Allowed: whoami, hostname, uptime, date, id, uname -a, df -h, free -h</pre>
-      <div class="toolbar" style="margin-top:14px">
-        <input id="termCmd" class="mono" placeholder="uptime" style="flex:1" ${enabled ? "" : "disabled"}>
-        <button class="btn primary" id="termRun" ${enabled ? "" : "disabled"}>Run</button>
+    ? "Admin shell — runs as the panel service user"
+    : "Disabled in panel settings") + `
+    <div class="card term-card">
+      ${enabled ? "" : `<div class="notice">Terminal is <b>off</b>. Set
+        <span class="mono">PEXORA_TERMINAL=1</span> in the panel env and restart the service.</div><br>`}
+      <pre class="term" id="termOut">PexoraPanel Terminal — type a command and press Enter. Try: whoami, ls -la, df -h, systemctl status nginx
+</pre>
+      <div class="term-input-row">
+        <span class="term-prompt" id="termPrompt">$</span>
+        <input id="termCmd" class="mono term-input" placeholder="type command…" autocomplete="off"
+          spellcheck="false" ${enabled ? "" : "disabled"}>
       </div>
+      <p class="muted small">↑/↓ history · cd works between commands · 30s timeout per command · every command is audit-logged</p>
     </div>`;
   if (!enabled) return;
-  const run = async () => {
-    const cmd = $("#termCmd").value.trim();
+  let cwd = "", hist = [], hi = -1;
+  const out = $("#termOut"), input = $("#termCmd");
+  const scroll = () => { out.scrollTop = out.scrollHeight; };
+  input.focus();
+  input.onkeydown = async e => {
+    if (e.key === "ArrowUp") { e.preventDefault(); if (hi > 0) input.value = hist[--hi] || ""; return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); if (hi < hist.length - 1) input.value = hist[++hi] || ""; else { hi = hist.length; input.value = ""; } return; }
+    if (e.key !== "Enter") return;
+    const cmd = input.value.trim();
     if (!cmd) return;
+    hist.push(cmd); hi = hist.length;
+    input.value = "";
+    if (cmd === "clear") { out.textContent = ""; return; }
+    out.textContent += (cwd || "~") + " $ " + cmd + "\n";
+    scroll();
+    input.disabled = true;
     try {
-      const r = await api("/api/terminal", { method: "POST", body: { command: cmd } });
-      $("#termOut").textContent += "\n$ " + cmd + "\n" + r.output;
-    } catch (e) { $("#termOut").textContent += "\n$ " + cmd + "\n" + e.message; }
+      const r = await api("/api/terminal", { method: "POST", body: { command: cmd, cwd } });
+      cwd = r.cwd || cwd;
+      $("#termPrompt").textContent = (cwd.split("/").pop() || "/") + " $";
+      if (r.output) out.textContent += r.output.endsWith("\n") ? r.output : r.output + "\n";
+    } catch (err) { out.textContent += err.message + "\n"; }
+    input.disabled = false;
+    input.focus();
+    scroll();
   };
-  $("#termRun").onclick = run;
-  $("#termCmd").onkeydown = e => { if (e.key === "Enter") run(); };
 }
 async function screenAdmin() {
   if (!isAdmin()) { $("#main").innerHTML = head("Admin / WHM", "") + `<div class="card">Admin only.</div>`; return; }
@@ -1131,7 +1188,7 @@ const SCREENS = { dashboard: screenDashboard, websites: screenWebsites, files: s
   migration: screenMigration, scanner: screenScanner, ftp: screenFTP, audit: screenAudit, apps: screenApps };
 
 // ---------- Modal ----------
-function openModal(html) { $("#modal").innerHTML = html; $("#modalWrap").classList.remove("hidden"); }
+function openModal(html, wide) { const m = $("#modal"); m.innerHTML = html; m.classList.toggle("wide", !!wide); $("#modalWrap").classList.remove("hidden"); }
 function closeModal() { $("#modalWrap").classList.add("hidden"); }
 $("#modalWrap").addEventListener("click", e => { if (e.target.id === "modalWrap") closeModal(); });
 
@@ -1143,10 +1200,12 @@ async function boot() {
     $("#loginView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
     $("#whoami").textContent = me.username + " (" + (me.role || "admin") + ")";
-    document.querySelector(".mode-switch").style.display = isAdmin() ? "" : "none";
+    document.querySelector(".mode-switch").style.display =
+      (isAdmin() && me.panel === "combined") ? "" : "none";
+    if (me.panel === "admin") { mode = "admin"; }
     $("#easyToggle").textContent = easy ? "Easy" : "Pro";
     refreshBell();
-    go("dashboard");
+    go(me.panel === "admin" ? "admin" : "dashboard");
   } catch {
     $("#appView").classList.add("hidden");
     $("#loginView").classList.remove("hidden");
@@ -1195,6 +1254,16 @@ $("#toolSearch").addEventListener("input", () => {
   if (screen !== "dashboard") go("dashboard");
   else applyToolSearch();
 });
+// WHM-style split: port 2087 is the admin panel, 2083 the user panel.
+if (location.port === "2087") {
+  document.title = "PexoraPanel Admin (WHM)";
+  const sub = $("#loginSubtitle");
+  if (sub) sub.textContent = "Admin Panel (WHM) — server administration sign in";
+} else if (location.port === "2083") {
+  document.title = "PexoraPanel — User Panel";
+  const sub = $("#loginSubtitle");
+  if (sub) sub.textContent = "User Panel — sign in to your hosting account";
+}
 boot();
 
 // ---------- Notifications ----------

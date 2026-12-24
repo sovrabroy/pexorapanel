@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.0.0",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.0.0/pexorapanel-v1.0-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.0.0 \u2014 complete free hosting control panel: websites/PHP pools/SSL, MySQL, email/DKIM, DNS editor, cPanel migration, malware scanner, staging, FTP, cron, users, 2FA, one-click Node/Python/Laravel apps."
+  "version": "1.1.0",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.1.0",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.1.0/pexorapanel-v1.1-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.1.0 \u2014 WHM-style split panels: user panel on port 2083, admin panel (WHM) on port 2087, separate logins and sessions; installer enables CRB repo on EL9 so OpenDKIM installs."
 }

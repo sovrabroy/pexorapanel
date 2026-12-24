@@ -770,7 +770,7 @@ func (a *app) handleChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// End other sessions of this account, keep the current one.
 	keep := ""
-	if cookie, err := r.Cookie("pexora_session"); err == nil {
+	if cookie, err := r.Cookie(sessionCookieName(panelModeOf(r))); err == nil {
 		keep = cookie.Value
 	}
 	a.sessions.deleteUserSessions(p.Username, keep)

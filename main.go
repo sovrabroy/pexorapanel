@@ -1,4 +1,4 @@
-// PexoraPanel v1.0 — free, super-premium hosting control panel.
+// PexoraPanel v1.1 — free, super-premium hosting control panel.
 // Go stdlib only, single binary, frontend embedded via embed.FS.
 // No hosting packages, no licence checks: free at first, by design.
 package main
@@ -18,13 +18,14 @@ import (
 	"time"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 //go:embed web
 var webFS embed.FS
 
 type config struct {
 	addr            string
+	adminAddr       string
 	dataDir         string
 	adminUser       string
 	adminPassword   string
@@ -90,12 +91,13 @@ func envBool(key string) bool {
 func loadConfig() config {
 	cfg := config{
 		addr:               envOr("PEXORA_ADDR", ":2083"),
+		adminAddr:          envOr("PEXORA_ADMIN_ADDR", ":2087"),
 		dataDir:            envOr("PEXORA_DATA_DIR", "./data"),
 		adminUser:          envOr("PEXORA_ADMIN_USER", "admin"),
 		adminPassword:      os.Getenv("PEXORA_ADMIN_PASSWORD"),
 		applyNginx:         envBool("PEXORA_APPLY_NGINX"),
 		nginxDir:           envOr("PEXORA_NGINX_DIR", "/etc/nginx/conf.d"),
-		terminalEnabled:    envBool("PEXORA_TERMINAL"),
+		terminalEnabled:    os.Getenv("PEXORA_TERMINAL") != "0" && !strings.EqualFold(os.Getenv("PEXORA_TERMINAL"), "false"),
 		cookieSecure:       envBool("PEXORA_COOKIE_SECURE"),
 		tlsEnabled:         envBool("PEXORA_TLS"),
 		tlsCertFile:        os.Getenv("PEXORA_TLS_CERT"),
@@ -227,6 +229,8 @@ func main() {
 	mux.HandleFunc("GET /api/files", a.auth(a.handleListFiles))
 	mux.HandleFunc("POST /api/files/upload", a.auth(a.handleUploadFile))
 	mux.HandleFunc("GET /api/files/download", a.auth(a.handleDownloadFile))
+	mux.HandleFunc("GET /api/files/content", a.auth(a.handleReadFileContent))
+	mux.HandleFunc("PUT /api/files/content", a.auth(a.handleWriteFileContent))
 	mux.HandleFunc("POST /api/files/rename", a.auth(a.handleRenameFile))
 	mux.HandleFunc("DELETE /api/files", a.auth(a.handleDeleteFile))
 	mux.HandleFunc("GET /api/backups", a.auth(a.handleListBackups))
@@ -333,11 +337,23 @@ func main() {
 	}
 	mux.Handle("GET /", http.FileServer(http.FS(webRoot)))
 
-	handler := securityHeaders(requestLogger(logger, mux))
+	adminSplit := cfg.adminAddr != "" && cfg.adminAddr != "off" && cfg.adminAddr != cfg.addr
+	userMode := "combined"
+	if adminSplit {
+		userMode = "user"
+	}
 	srv := &http.Server{
 		Addr:              cfg.addr,
-		Handler:           handler,
+		Handler:           withPanelMode(userMode, securityHeaders(requestLogger(logger, mux))),
 		ReadHeaderTimeout: 10 * time.Second,
+	}
+	var adminSrv *http.Server
+	if adminSplit {
+		adminSrv = &http.Server{
+			Addr:              cfg.adminAddr,
+			Handler:           withPanelMode("admin", securityHeaders(requestLogger(logger, mux))),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
 	}
 
 	// Panel TLS: explicit cert/key, or auto self-signed into the data dir.
@@ -359,7 +375,7 @@ func main() {
 		} else {
 			logger.Warn("panel serving plain HTTP — enable HTTPS with PEXORA_TLS_SELF_SIGNED=1 or PEXORA_TLS_CERT/PEXORA_TLS_KEY before exposing it to the internet")
 		}
-		logger.Info("PexoraPanel listening", "version", version, "addr", cfg.addr, "scheme", scheme,
+		logger.Info("PexoraPanel listening", "version", version, "userAddr", cfg.addr, "adminAddr", cfg.adminAddr, "scheme", scheme,
 			"dataDir", cfg.dataDir, "applyNginx", cfg.applyNginx, "applyMail", cfg.applyMail,
 			"applyUsers", cfg.applyUsers, "applyPHP", cfg.applyPHP, "applyCron", cfg.applyCron,
 			"terminal", cfg.terminalEnabled)
@@ -374,6 +390,21 @@ func main() {
 			os.Exit(1)
 		}
 	}()
+
+	if adminSrv != nil {
+		go func() {
+			var err error
+			if cfg.tlsEnabled {
+				err = adminSrv.ListenAndServeTLS(tlsCert, tlsKey)
+			} else {
+				err = adminSrv.ListenAndServe()
+			}
+			if err != nil && err != http.ErrServerClosed {
+				logger.Error("admin server failed", "err", err)
+				os.Exit(1)
+			}
+		}()
+	}
 
 	go func() { // scheduled backups + system notifications, hourly
 		t := time.NewTicker(time.Hour)
@@ -390,9 +421,45 @@ func main() {
 	logger.Info("shutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if adminSrv != nil {
+		_ = adminSrv.Shutdown(ctx)
+	}
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Error("graceful shutdown failed", "err", err)
 		os.Exit(1)
+	}
+}
+
+// Panel modes (v1.1, WHM-style split): the user panel listens on
+// PEXORA_ADDR (default :2083) and the admin panel on PEXORA_ADMIN_ADDR
+// (default :2087). Admin accounts can only sign in on the admin port and
+// user accounts only on the user port. Set PEXORA_ADMIN_ADDR=off for the
+// old single-port combined panel.
+type panelModeKey struct{}
+
+func panelModeOf(r *http.Request) string {
+	if m, ok := r.Context().Value(panelModeKey{}).(string); ok && m != "" {
+		return m
+	}
+	return "combined"
+}
+
+func withPanelMode(mode string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), panelModeKey{}, mode)))
+	})
+}
+
+// sessionCookieName keeps user/admin sessions apart: cookies ignore ports,
+// so one shared name would let the two panels overwrite each other.
+func sessionCookieName(mode string) string {
+	switch mode {
+	case "admin":
+		return "pexora_admin_session"
+	case "user":
+		return "pexora_user_session"
+	default:
+		return "pexora_session"
 	}
 }
 

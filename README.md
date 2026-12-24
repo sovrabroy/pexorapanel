@@ -10,7 +10,7 @@ that is a deliberate product decision. Every account simply gets the panel.
 Licence terms are to be announced; until then the source is published for
 transparency and the panel is free to install and use.
 
-> Status: **v1.0.0** — complete panel: DNS zone editor, cPanel migration,
+> Status: **v1.1.0** — WHM-style split: **user panel :2083**, **admin panel (WHM) :2087** (admin accounts sign in only on 2087, users only on 2083; `PEXORA_ADMIN_ADDR=off` restores single-port). v1.0.0 — complete panel: DNS zone editor, cPanel migration,
 > malware scanner, staging, FTP, TOTP 2FA, bandwidth accounting, audit
 > log, notifications, scheduled backups, and a **one-click App Installer
 > for Node.js, Python and Laravel** join multi-user accounts, per-site
@@ -30,7 +30,7 @@ curl -sSL https://raw.githubusercontent.com/sovrabroy/pexorapanel/main/install.s
 ```
 
 > The installer downloads the official binary from GitHub Releases
-> (`v1.0.0/pexorapanel-linux-amd64`). With optional extras, pass flags after
+> (`v1.1.0/pexorapanel-linux-amd64`). With optional extras, pass flags after
 > `bash -s --`, e.g.
 > `curl -sSL https://raw.githubusercontent.com/sovrabroy/pexorapanel/main/install.sh | sudo bash -s -- --with-node --with-python`.
 > Branded mirror: `https://install.pexorahost.com/panel` (GitHub Pages;
@@ -50,7 +50,7 @@ Dovecot and OpenDKIM, creates a `pexorapanel` system user plus a MariaDB
 admin of the same name using **unix-socket auth (no DB password stored
 anywhere)**, a `vmail` user (uid 5000) for Maildirs, installs the binary to
 `/usr/local/bin/pexorapanel`, registers a systemd service, opens port
-**2083**, generates an admin password, and prints the **https** login URL.
+**2083** (user) and **2087** (admin/WHM), generates an admin password, and prints both **https** login URLs.
 The panel starts with a self-signed TLS certificate (browser warning) until
 you point `PEXORA_TLS_CERT`/`PEXORA_TLS_KEY` at a real one. The installer is
 idempotent — re-running keeps your admin password and data.
@@ -58,7 +58,7 @@ idempotent — re-running keeps your admin password and data.
 ## Run it locally (try before any server)
 
 ```bash
-./pexorapanel                      # http://localhost:2083, data in ./data
+./pexorapanel                      # user http://localhost:2083, admin http://localhost:2087, data in ./data
 PEXORA_TLS_SELF_SIGNED=1 ./pexorapanel   # https://localhost:2083 (self-signed)
 # or: PEXORA_ADDR=:8080 PEXORA_ADMIN_PASSWORD='...' ./pexorapanel
 ```
@@ -85,7 +85,8 @@ GOOS=linux GOARCH=amd64 go build -o pexorapanel .
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `PEXORA_ADDR` | `:2083` | Listen address (flag: `-addr`) |
+| `PEXORA_ADDR` | `:2083` | User panel listen address (flag: `-addr`) |
+| `PEXORA_ADMIN_ADDR` | `:2087` | Admin (WHM) panel listen address; `off` = single combined panel |
 | `PEXORA_DATA_DIR` | `./data` | Panel data (flag: `-data-dir`) |
 | `PEXORA_ADMIN_USER` | `admin` | Admin username (first run only) |
 | `PEXORA_ADMIN_PASSWORD` | generated | Admin password (first run only, PBKDF2-hashed) |
@@ -108,7 +109,7 @@ GOOS=linux GOARCH=amd64 go build -o pexorapanel .
 | `PEXORA_APPLY_MAIL` | off | Copy generated Postfix/Dovecot config to system paths + postmap + reload |
 | `PEXORA_POSTFIX_DIR` / `PEXORA_DOVECOT_DIR` | `/etc/postfix`, `/etc/dovecot` | Apply targets |
 | `PEXORA_WEBMAIL_URL` | auto-detect | Roundcube/webmail URL to link |
-| `PEXORA_TERMINAL` | off | Enable read-only allowlisted terminal commands (admin) |
+| `PEXORA_TERMINAL` | on | Admin shell terminal (WHM-style, admin port only); set `0` to disable |
 | `PEXORA_APPLY_USERS` | off | Create real Linux users for panel accounts (needs root) |
 | `PEXORA_APPLY_PHP` | off | Apply per-site PHP-FPM pools to system php-fpm + reload |
 | `PEXORA_PHP_FPM_DIR` | auto-detect | System pool dir; may contain `{version}` |
@@ -296,7 +297,7 @@ GOOS=linux GOARCH=amd64 go build -o pexorapanel .
    --with-clamav --with-node --with-python` — read every step.
 3. `sudo bash install.sh --binary ./pexorapanel --with-multiphp --with-dns
    --with-ftp --with-clamav --with-node --with-python` — save the printed
-   admin password, open `https://<ip>:2083`, enable 2FA.
+   admin password, open `https://<ip>:2087` (admin) — users sign in at `https://<ip>:2083` — enable 2FA.
 4. Create a panel user, log in as them, add the test domain; enable
    `PEXORA_APPLY_NGINX=1` (grant write access deliberately) and verify the
    site serves over HTTP, then issue Let's Encrypt + Force HTTPS and
