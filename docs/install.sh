@@ -572,6 +572,11 @@ EOF
     rm -rf "$RC_TMP"
   fi
 fi
+# phpMyAdmin distro path case (Alma: /usr/share/phpMyAdmin)
+if [ "$DRY_RUN" -eq 0 ] && [ -d /usr/share/phpMyAdmin ] && [ ! -e /usr/share/phpmyadmin ]; then
+  ln -s /usr/share/phpMyAdmin /usr/share/phpmyadmin
+fi
+
 # Tools nginx vhost: /phpmyadmin and /webmail on port 2086 (HTTPS).
 log "Configuring phpMyAdmin/webmail tools server on port $TOOLS_PORT"
 if [ "$DRY_RUN" -eq 1 ]; then
