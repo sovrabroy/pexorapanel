@@ -276,6 +276,14 @@ func (a *app) ensureSitePerms(w *Website) {
 	os.MkdirAll(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755)
 	os.Chmod(filepath.Join(docRoot, ".well-known"), 0o755)
 	os.Chmod(filepath.Join(docRoot, ".well-known", "acme-challenge"), 0o755)
+	// Recreate placeholder if docroot has no index file at all.
+	if _, err := os.Stat(filepath.Join(docRoot, "index.html")); err != nil {
+		if _, err := os.Stat(filepath.Join(docRoot, "index.php")); err != nil {
+			os.WriteFile(filepath.Join(docRoot, "index.html"),
+				[]byte("<!doctype html><title>"+w.Domain+"</title><h1>"+w.Domain+
+					"</h1><p>Site created by PexoraPanel. Upload your files to public_html.</p>\n"), 0o644)
+		}
+	}
 	if u, err := user.Lookup(webServerUser()); err == nil {
 		var uid, gid int
 		fmt.Sscan(u.Uid, &uid)

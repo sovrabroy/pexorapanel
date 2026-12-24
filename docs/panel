@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.5/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.6/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -333,6 +333,18 @@ fi
 run systemctl daemon-reload
 run systemctl enable pexorapanel
 run systemctl restart pexorapanel
+
+# --- SELinux: allow nginx/PHP-FPM to serve panel docroots (Alma/RHEL) ---
+if [ "$DRY_RUN" -eq 0 ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" != "Disabled" ]; then
+  log "Configuring SELinux for website docroots"
+  command -v semanage >/dev/null 2>&1 || dnf install -y policycoreutils-python-utils >/dev/null 2>&1 || true
+  semanage fcontext -a -t httpd_sys_rw_content_t "$DATA_DIR(/.*)?" 2>/dev/null || \
+    semanage fcontext -m -t httpd_sys_rw_content_t "$DATA_DIR(/.*)?" 2>/dev/null || true
+  restorecon -R "$DATA_DIR" 2>/dev/null || true
+  setsebool -P httpd_can_network_connect 1 2>/dev/null || true
+  setsebool -P httpd_can_network_connect_db 1 2>/dev/null || true
+  setsebool -P httpd_can_sendmail 1 2>/dev/null || true
+fi
 
 # --- Service repair: stale distro php-fpm pool + OpenDKIM config ---
 if [ "$DRY_RUN" -eq 0 ]; then
