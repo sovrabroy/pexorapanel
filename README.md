@@ -14,7 +14,7 @@ transparency and the panel is free to install and use.
 > malware scanner, staging, FTP, TOTP 2FA, bandwidth accounting, audit
 > log, notifications, scheduled backups, and a **one-click App Installer
 > for Node.js, Python and Laravel** join multi-user accounts, per-site
-> PHP-FPM pools, cron, SSL, MySQL and email. Still no packages, still
+> PHP-FPM pools, cron, SSL, MySQL and email. WHM packages included, still
 > free. Local-tested release candidate — live test-VPS check is next.
 
 Screenshots: coming after the live test-VPS check — the UI is the approved

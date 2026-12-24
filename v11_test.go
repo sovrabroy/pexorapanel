@@ -189,3 +189,36 @@ func TestFileManagerComplete(t *testing.T) {
 		t.Fatal("restore missing")
 	}
 }
+
+// Packages: create, assign to user, count limit enforced, delete guard.
+func TestPackages(t *testing.T) {
+	a := newTestApp(t)
+	code, out := call(t, a, a.handleCreatePackage, "POST", "/api/packages",
+		`{"name":"Starter","diskLimitMb":1024,"bandwidthLimitMb":0,"maxWebsites":1,"maxDatabases":2,"maxEmail":3,"maxFtp":1}`, nil)
+	if code != 201 {
+		t.Fatalf("create package = %d %v", code, out)
+	}
+	pkgID := out["package"].(map[string]any)["id"].(string)
+	code, out = call(t, a, a.handleCreateUser, "POST", "/api/users",
+		`{"username":"pkguser","password":"user-password-1","package":"Starter"}`, nil)
+	if code != 201 {
+		t.Fatalf("create user with package = %d %v", code, out)
+	}
+	u := a.store.getUser("pkguser")
+	if u.Package != "Starter" || u.DiskLimitMB != 1024 {
+		t.Fatalf("package not applied: %+v", u)
+	}
+	if err := a.checkCountLimit("pkguser", "websites"); err != nil {
+		t.Fatalf("first website blocked: %v", err)
+	}
+	site, _ := newWebsite("one.example.com", "8.3")
+	site.Owner = "pkguser"
+	a.store.mutate(func(d *storeData) error { d.Websites = append(d.Websites, site); return nil })
+	if err := a.checkCountLimit("pkguser", "websites"); err == nil {
+		t.Fatal("website limit not enforced")
+	}
+	code, _ = call(t, a, a.handleDeletePackage, "DELETE", "/api/packages/"+pkgID, "", map[string]string{"id": pkgID})
+	if code == 200 {
+		t.Fatal("assigned package deleted")
+	}
+}

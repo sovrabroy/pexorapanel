@@ -117,7 +117,8 @@ type PanelUser struct {
 	Status           string   `json:"status"`           // active | suspended
 	DiskLimitMB      int64    `json:"diskLimitMb"`      // 0 = unlimited
 	BandwidthLimitMB int64    `json:"bandwidthLimitMb"` // 0 = unlimited (record-only, see README)
-	SystemStatus     string   `json:"systemStatus"`     // record only | system user created
+	Package          string   `json:"package,omitempty"`
+	SystemStatus     string   `json:"systemStatus"` // record only | system user created
 	CreatedAt        string   `json:"createdAt"`
 	TOTPSecret       string   `json:"totpSecret,omitempty"`
 	TOTPPending      string   `json:"totpPending,omitempty"`
@@ -171,6 +172,7 @@ type storeData struct {
 	Quarantine    []*QuarantineItem `json:"quarantine"`
 	Migrations    []*MigrationJob   `json:"migrations"`
 	Apps          []*PanelApp       `json:"apps"`
+	Packages      []*Package        `json:"packages"`
 }
 
 type Store struct {
@@ -191,7 +193,7 @@ func openStore(dataDir string) (*Store, error) {
 			DNSZones: []*DNSZone{}, FTPAccounts: []*FTPAccount{},
 			AuditLog: []*AuditEntry{}, Notifications: []*Notification{},
 			Scans: []*ScanReport{}, Quarantine: []*QuarantineItem{},
-			Migrations: []*MigrationJob{}, Apps: []*PanelApp{}}
+			Migrations: []*MigrationJob{}, Apps: []*PanelApp{}, Packages: []*Package{}}
 		return s, s.saveLocked()
 	}
 	if err != nil {
@@ -247,6 +249,9 @@ func openStore(dataDir string) (*Store, error) {
 	}
 	if s.data.Apps == nil {
 		s.data.Apps = []*PanelApp{}
+	}
+	if s.data.Packages == nil {
+		s.data.Packages = []*Package{}
 	}
 	return s, nil
 }

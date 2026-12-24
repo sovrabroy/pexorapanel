@@ -57,9 +57,9 @@ const NAV = [
   ["SOFTWARE", [["apps","🚀","Apps"]]],
   ["ADVANCED", [["backups","💾","Backups"],["cron","⏰","Cron Jobs"],["migration","🚚","Migration"],["audit","📜","Audit Log"],["terminal","⌨️","Terminal"]]],
   ["ACCOUNT", [["users","👥","Users"],["account","👤","My Account"]]],
-  ["ADMIN", [["admin","🛡️","Admin / WHM"],["install","⚡","One-Click Install"]]],
+  ["ADMIN", [["admin","🛡️","Admin / WHM"],["packages","📦","Packages"],["install","⚡","One-Click Install"]]],
 ];
-const ADMIN_ONLY = new Set(["users", "admin", "install", "terminal"]);
+const ADMIN_ONLY = new Set(["users", "admin", "install", "terminal", "packages"]);
 function isAdmin() { return me && me.role === "admin"; }
 function renderSidebar() {
   $("#sidebar").innerHTML = NAV.map(([label, items]) => {
@@ -792,6 +792,24 @@ async function screenDatabases() {
     $("#mGrant").onclick = () => act(false);
     $("#mRevoke").onclick = () => act(true);
   });
+  document.querySelectorAll("[data-userpkg]").forEach(b => b.onclick = async () => {
+    let pkgs = [];
+    try { pkgs = (await api("/api/packages")).packages || []; } catch {}
+    openModal(`<h2>Package — ${esc(b.dataset.userpkg)}</h2>
+      <label>Package<select id="mPkg"><option value="">No package</option>
+        ${pkgs.map(p => `<option value="${esc(p.name)}" ${p.name === b.dataset.pkg ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      ${pkgs.length ? "" : `<p class="muted small">No packages yet — create one in Admin → Packages.</p>`}
+      <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
+      <button class="btn primary" id="mSave">Save Package</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    $("#mSave").onclick = async () => {
+      try {
+        await api("/api/users/" + encodeURIComponent(b.dataset.userpkg), { method: "PATCH",
+          body: { package: $("#mPkg").value } });
+        closeModal(); toast("Package saved"); screenUsers();
+      } catch (e) { toast(e.message); }
+    };
+  });
   document.querySelectorAll("[data-userdel]").forEach(b => b.onclick = async () => {
     if (!confirm("Delete database user " + b.dataset.userdel + "?")) return;
     try { await api("/api/databases/users/" + encodeURIComponent(b.dataset.userdel), { method: "DELETE" });
@@ -1130,30 +1148,36 @@ async function screenUsers() {
   };
   const rows = (d.users || []).map(u => `<tr>
     <td><b>${esc(u.username)}</b><br><span class="muted small">${esc(u.email || "")}</span></td>
+    <td>${u.package ? `<span class="pill">📦 ${esc(u.package)}</span>` : `<span class="muted small">no package</span>`}</td>
     <td><span class="pill ${u.status === "active" ? "" : "warn"}">${esc(u.status)}</span>
       <br><span class="muted small">${esc(u.systemStatus)}</span></td>
     <td style="min-width:180px">${usageBar(u)}</td>
     <td><div class="row-actions">
+      <button class="btn small" data-userpkg="${esc(u.username)}" data-pkg="${esc(u.package || "")}">Package</button>
       <button class="btn small" data-userlimits="${esc(u.username)}" data-disk="${u.diskLimitMb}" data-bw="${u.bandwidthLimitMb}">Limits</button>
       <button class="btn small" data-userpass="${esc(u.username)}">Reset password</button>
       <button class="btn small" data-usertoggle="${esc(u.username)}" data-status="${u.status}">${u.status === "active" ? "Suspend" : "Unsuspend"}</button>
       <button class="btn small danger" data-userdel="${esc(u.username)}">Delete</button>
     </div></td></tr>`).join("");
   $("#main").innerHTML = `
-    ${head("Users", "Panel accounts — no packages, limits set directly",
+    ${head("Users", "Panel accounts with hosting packages",
       `<button class="btn primary" id="addUserBtn">+ Create User</button>`)}
     <div class="card">
-      ${d.users.length ? `<table><thead><tr><th>User</th><th>Status</th><th>Disk usage</th><th>Actions</th></tr></thead>
+      ${d.users.length ? `<table><thead><tr><th>User</th><th>Package</th><th>Status</th><th>Disk usage</th><th>Actions</th></tr></thead>
         <tbody>${rows}</tbody></table>` : `<div class="empty">No panel users yet. Create one — they get their own isolated websites, databases, email and cron.</div>`}
       <p class="muted small">${esc(d.note)}</p>
     </div>`;
-  $("#addUserBtn").onclick = () => {
+  $("#addUserBtn").onclick = async () => {
+    let pkgs = [];
+    try { pkgs = (await api("/api/packages")).packages || []; } catch {}
     openModal(`<h2>Create User</h2>
       <label>Username<input id="mUsername" placeholder="rahim"></label>
       <label>Email (optional)<input id="mEmail" placeholder="rahim@example.com"></label>
+      <label>Package<select id="mPkg"><option value="">No package (direct limits)</option>
+        ${pkgs.map(p => `<option value="${esc(p.name)}">${esc(p.name)} — ${p.diskLimitMb ? p.diskLimitMb + " MB disk" : "∞ disk"}</option>`).join("")}</select></label>
       <label>Disk limit MB (0 = unlimited)<input id="mDisk" type="number" value="5120" min="0"></label>
       <label>Bandwidth limit MB (0 = unlimited, record-only)<input id="mBW" type="number" value="0" min="0"></label>
-      <p class="muted small">A strong password is generated and shown once. No hosting package — limits are direct.</p>
+      <p class="muted small">A strong password is generated and shown once. Package limits override the direct limits below.</p>
       <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
       <button class="btn primary" id="mCreate">Create User</button></div>`);
     $("#mCancel").onclick = closeModal;
@@ -1161,7 +1185,7 @@ async function screenUsers() {
       try {
         const r = await api("/api/users", { method: "POST", body: {
           username: $("#mUsername").value, email: $("#mEmail").value, generatePassword: true,
-          diskLimitMb: +$("#mDisk").value, bandwidthLimitMb: +$("#mBW").value } });
+          diskLimitMb: +$("#mDisk").value, bandwidthLimitMb: +$("#mBW").value, package: $("#mPkg").value } });
         closeModal();
         if (r.password) showSecretModal("User created", [
           ["Username", r.user.username], ["Password", r.password],
@@ -1199,7 +1223,7 @@ async function screenUsers() {
     $("#mSave").onclick = async () => {
       try {
         await api("/api/users/" + encodeURIComponent(b.dataset.userlimits), { method: "PATCH",
-          body: { diskLimitMb: +$("#mDisk").value, bandwidthLimitMb: +$("#mBW").value } });
+          body: { diskLimitMb: +$("#mDisk").value, bandwidthLimitMb: +$("#mBW").value, package: $("#mPkg").value } });
         closeModal(); toast("Limits saved"); screenUsers();
       } catch (e) { toast(e.message); }
     };
@@ -1210,6 +1234,67 @@ async function screenUsers() {
       const r = await api("/api/users/" + encodeURIComponent(b.dataset.userdel), { method: "DELETE" });
       toast(r.message); screenUsers();
     } catch (e) { toast(e.message); }
+  });
+}
+
+async function screenPackages() {
+  if (!isAdmin()) { $("#main").innerHTML = head("Packages", "") + `<div class="card">Admin only.</div>`; return; }
+  $("#main").innerHTML = head("Packages", "Loading…");
+  let d;
+  try { d = await api("/api/packages"); }
+  catch (e) { $("#main").innerHTML = head("Packages", "") + `<div class="card error">${esc(e.message)}</div>`; return; }
+  const lim = v => v ? v : "∞";
+  const rows = (d.packages || []).map(p => `<tr>
+    <td><b>📦 ${esc(p.name)}</b><br><span class="muted small">${p.users} user(s)</span></td>
+    <td>${p.diskLimitMb ? fmtBytes(p.diskLimitMb * 1048576) : "∞"}</td>
+    <td>${p.bandwidthLimitMb ? fmtBytes(p.bandwidthLimitMb * 1048576) : "∞"}</td>
+    <td>${lim(p.maxWebsites)} sites · ${lim(p.maxDatabases)} DB<br>
+        <span class="muted small">${lim(p.maxEmail)} email · ${lim(p.maxFtp)} FTP</span></td>
+    <td><div class="row-actions">
+      <button class="btn small" data-pkgedit="${p.id}">Edit</button>
+      <button class="btn small danger" data-pkgdel="${p.id}" data-name="${esc(p.name)}">Delete</button>
+    </div></td></tr>`).join("");
+  $("#main").innerHTML = `
+    ${head("Packages", "Hosting packages — assign to users, limits enforced automatically",
+      `<button class="btn primary" id="addPkgBtn">+ Create Package</button>`)}
+    <div class="card">
+      ${d.packages.length ? `<table><thead><tr><th>Package</th><th>Disk</th><th>Bandwidth</th><th>Limits</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody></table>`
+        : `<div class="empty">No packages yet. Create one — e.g. Starter, Business, Pro — then assign it when creating a user.</div>`}
+      <p class="muted small">0 = unlimited. Editing a package re-applies its limits to every user on it.</p>
+    </div>`;
+  const pkgModal = p => {
+    const v = p || {name:"", diskLimitMb:5120, bandwidthLimitMb:0, maxWebsites:5, maxDatabases:5, maxEmail:10, maxFtp:5};
+    openModal(`<h2>${p ? "Edit" : "Create"} Package</h2>
+      <label>Package name<input id="mName" value="${esc(v.name)}" placeholder="Starter"></label>
+      <label>Disk limit MB (0 = unlimited)<input id="mDisk" type="number" value="${v.diskLimitMb}" min="0"></label>
+      <label>Bandwidth limit MB (0 = unlimited)<input id="mBW" type="number" value="${v.bandwidthLimitMb}" min="0"></label>
+      <label>Max websites (0 = unlimited)<input id="mSites" type="number" value="${v.maxWebsites}" min="0"></label>
+      <label>Max databases<input id="mDB" type="number" value="${v.maxDatabases}" min="0"></label>
+      <label>Max email accounts<input id="mMail" type="number" value="${v.maxEmail}" min="0"></label>
+      <label>Max FTP accounts<input id="mFTP" type="number" value="${v.maxFtp}" min="0"></label>
+      <p class="error" id="mErr"></p>
+      <div class="modal-actions"><button class="btn" id="mCancel">Cancel</button>
+      <button class="btn primary" id="mSave">${p ? "Save" : "Create"} Package</button></div>`);
+    $("#mCancel").onclick = closeModal;
+    $("#mSave").onclick = async () => {
+      const body = { name: $("#mName").value, diskLimitMb: +$("#mDisk").value,
+        bandwidthLimitMb: +$("#mBW").value, maxWebsites: +$("#mSites").value,
+        maxDatabases: +$("#mDB").value, maxEmail: +$("#mMail").value, maxFtp: +$("#mFTP").value };
+      try {
+        if (p) await api("/api/packages/" + p.id, { method: "PATCH", body });
+        else await api("/api/packages", { method: "POST", body });
+        closeModal(); toast("Package saved"); screenPackages();
+      } catch (e) { $("#mErr").textContent = e.message; }
+    };
+  };
+  $("#addPkgBtn").onclick = () => pkgModal(null);
+  document.querySelectorAll("[data-pkgedit]").forEach(b => b.onclick = () =>
+    pkgModal(d.packages.find(p => p.id === b.dataset.pkgedit)));
+  document.querySelectorAll("[data-pkgdel]").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete package " + b.dataset.name + "?")) return;
+    try { await api("/api/packages/" + b.dataset.pkgdel, { method: "DELETE" });
+      toast("Package deleted"); screenPackages(); } catch (e) { toast(e.message); }
   });
 }
 
@@ -1335,7 +1420,7 @@ async function screenAdmin() {
     `<button class="btn primary" id="adminUsersBtn">Manage Users</button>`) +
     `<div class="card"><h2>Accounts</h2>
      <p class="muted">Panel users have isolated websites, databases, email, files, backups and cron.
-     No hosting packages — disk/bandwidth limits are set directly per user.</p></div>
+     Assign hosting packages from Admin → Packages; limits are enforced automatically.</p></div>
      <div id="svcSlot"></div>`;
   $("#adminUsersBtn").onclick = () => go("users");
   $("#svcSlot").innerHTML = await servicesCard();
@@ -1356,7 +1441,7 @@ function screenInstall() {
 }
 const SCREENS = { dashboard: screenDashboard, websites: screenWebsites, files: screenFiles,
   databases: screenDatabases, email: screenEmail, ssl: screenSSL, backups: screenBackups,
-  cron: screenCron, terminal: screenTerminal, users: screenUsers, account: screenAccount,
+  cron: screenCron, terminal: screenTerminal, users: screenUsers, account: screenAccount, packages: screenPackages,
   admin: screenAdmin, install: screenInstall, dns: screenDNS,
   migration: screenMigration, scanner: screenScanner, ftp: screenFTP, audit: screenAudit, apps: screenApps };
 

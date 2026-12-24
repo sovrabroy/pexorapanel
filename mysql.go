@@ -409,6 +409,10 @@ func (a *app) handleCreateDatabase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := a.checkCountLimit(owner, "databases"); err != nil {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	name, err := validateMySQLIdent("database", body.Name)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

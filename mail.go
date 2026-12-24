@@ -377,6 +377,10 @@ func (a *app) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := a.checkCountLimit(owner, "email"); err != nil {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	address, err := validateEmail(body.Address)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

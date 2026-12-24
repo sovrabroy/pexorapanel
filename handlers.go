@@ -226,6 +226,10 @@ func (a *app) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	}
+	if err := a.checkCountLimit(owner, "websites"); err != nil {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	domain, err := validateDomain(body.Domain)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -839,9 +843,17 @@ func (a *app) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 
 // --- Services + terminal ---
 
-var knownServices = []string{"nginx", "mariadb", "redis-server", "redis",
-	"php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm",
-	"postfix", "dovecot", "opendkim", "sshd", "ssh", "cron", "crond"}
+// Service groups: aliases per distro (Alma/Ubuntu, Remi/ondrej PHP).
+// Only the first installed alias per group is shown, so the list never
+// shows "not installed" duplicates for the same service.
+var knownServices = [][]string{
+	{"nginx"}, {"mariadb"}, {"redis", "redis-server"},
+	{"php-fpm"}, {"php81-php-fpm", "php8.1-fpm"}, {"php82-php-fpm", "php8.2-fpm"},
+	{"php83-php-fpm", "php8.3-fpm"}, {"php84-php-fpm", "php8.4-fpm"},
+	{"postfix"}, {"dovecot"}, {"opendkim"}, {"named", "bind9"},
+	{"vsftpd"}, {"clamav-freshclam", "clamav-daemon"},
+	{"sshd", "ssh"}, {"crond", "cron"},
+}
 
 func (a *app) handleServices(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requireAdmin(w, r); !ok {
@@ -857,24 +869,30 @@ func (a *app) handleServices(w http.ResponseWriter, r *http.Request) {
 		Status string `json:"status"`
 	}
 	out := []svc{}
-	for _, name := range knownServices {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		raw, _ := exec.CommandContext(ctx, "systemctl", "is-active", name).Output()
-		cancel()
-		status := strings.TrimSpace(string(raw))
-		if status == "" {
-			status = "unknown"
-		}
-		if status == "inactive" {
-			// Distinguish "not installed" from stopped where possible.
-			ctx2, cancel2 := context.WithTimeout(r.Context(), 3*time.Second)
-			loadState, _ := exec.CommandContext(ctx2, "systemctl", "show", "-p", "LoadState", "--value", name).Output()
-			cancel2()
-			if strings.TrimSpace(string(loadState)) == "not-found" {
-				status = "not installed"
+	for _, group := range knownServices {
+		for _, name := range group {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			raw, _ := exec.CommandContext(ctx, "systemctl", "is-active", name).Output()
+			cancel()
+			status := strings.TrimSpace(string(raw))
+			if status == "" {
+				status = "unknown"
 			}
+			if status == "inactive" {
+				// Distinguish "not installed" from stopped where possible.
+				ctx2, cancel2 := context.WithTimeout(r.Context(), 3*time.Second)
+				loadState, _ := exec.CommandContext(ctx2, "systemctl", "show", "-p", "LoadState", "--value", name).Output()
+				cancel2()
+				if strings.TrimSpace(string(loadState)) == "not-found" {
+					status = "not installed"
+				}
+			}
+			if status == "not installed" && name != group[len(group)-1] {
+				continue // try next alias
+			}
+			out = append(out, svc{Name: name, Status: status})
+			break
 		}
-		out = append(out, svc{Name: name, Status: status})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "available": true, "services": out})
 }

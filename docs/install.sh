@@ -60,7 +60,7 @@ ADMIN_PORT="2087"
 TOOLS_PORT="2086"
 ADMIN_USER="${PEXORA_ADMIN_USER:-admin}"
 # Official release binary (GitHub Releases). Override with --binary / PEXORA_BINARY_URL.
-BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.2.0/pexorapanel-linux-amd64}"
+BINARY_URL="${PEXORA_BINARY_URL:-https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.0/pexorapanel-linux-amd64}"
 
 log() { printf '\n==> %s\n' "$*"; }
 # run executes a command, or only prints it in --dry-run mode.
@@ -149,7 +149,8 @@ if [ "$FAMILY" = "rhel" ]; then
     run dnf install -y nodejs || echo "WARNING: Node.js install failed."
   fi
   [ "$WITH_PYTHON" -eq 1 ] && { run dnf install -y python3 python3-pip python3-devel gcc || echo "WARNING: Python install failed."; }
-  run systemctl enable --now nginx mariadb redis php-fpm postfix dovecot
+  run systemctl enable --now nginx mariadb redis php-fpm postfix dovecot opendkim || true
+  run_sh "systemctl enable --now clamav-freshclam || true"
 else
   log "Installing nginx, PHP-FPM, MariaDB, Redis, certbot, Postfix, Dovecot, OpenDKIM via apt"
   run_sh "DEBIAN_FRONTEND=noninteractive apt-get update"
@@ -181,7 +182,8 @@ else
     run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs" || echo "WARNING: Node.js install failed."
   fi
   [ "$WITH_PYTHON" -eq 1 ] && { run_sh "DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv python3-pip python3-dev build-essential" || echo "WARNING: Python install failed."; }
-  run systemctl enable --now nginx mariadb redis-server postfix dovecot
+  run systemctl enable --now nginx mariadb redis-server postfix dovecot opendkim || true
+  run_sh "systemctl enable --now clamav-freshclam || true"
   run_sh "systemctl enable --now php8.3-fpm || systemctl enable --now php-fpm || true"
 fi
 # NOTE on DKIM signing: OpenDKIM is installed, but wiring it as a Postfix

@@ -282,7 +282,7 @@ func userView(a *app, u *PanelUser) map[string]any {
 	return map[string]any{
 		"id": u.ID, "username": u.Username, "email": u.Email,
 		"role": u.Role, "status": u.Status,
-		"diskLimitMb": u.DiskLimitMB, "bandwidthLimitMb": u.BandwidthLimitMB,
+		"diskLimitMb": u.DiskLimitMB, "bandwidthLimitMb": u.BandwidthLimitMB, "package": u.Package,
 		"systemStatus": u.SystemStatus, "createdAt": u.CreatedAt,
 		"usage": a.usageFor(u.Username),
 	}
@@ -409,6 +409,7 @@ func (a *app) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		GeneratePasswd   bool   `json:"generatePassword"`
 		DiskLimitMB      int64  `json:"diskLimitMb"`
 		BandwidthLimitMB int64  `json:"bandwidthLimitMb"`
+		Package          string `json:"package"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -459,12 +460,20 @@ func (a *app) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := &PanelUser{
-		ID: id, Username: username, Email: email,
+		ID: id, Username: username, Email: email, Package: body.Package,
 		Salt: salt, Hash: hash, Iterations: pbkdf2Iterations,
 		Role: "user", Status: "active",
 		DiskLimitMB: body.DiskLimitMB, BandwidthLimitMB: body.BandwidthLimitMB,
 		SystemStatus: "record only",
 		CreatedAt:    time.Now().UTC().Format(time.RFC3339),
+	}
+	if body.Package != "" {
+		pkg := a.packageByName(body.Package)
+		if pkg == nil {
+			writeError(w, http.StatusBadRequest, "package not found: "+body.Package)
+			return
+		}
+		applyPackage(u, pkg)
 	}
 	err = a.store.mutate(func(d *storeData) error {
 		for _, existing := range d.Users {
@@ -526,6 +535,7 @@ func (a *app) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		BandwidthLimitMB *int64  `json:"bandwidthLimitMb"`
 		Password         string  `json:"password"`
 		GeneratePasswd   bool    `json:"generatePassword"`
+		Package          *string `json:"package"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -585,6 +595,22 @@ func (a *app) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 			}
 			if body.BandwidthLimitMB != nil {
 				u.BandwidthLimitMB = *body.BandwidthLimitMB
+			}
+			if body.Package != nil {
+				if *body.Package == "" {
+					u.Package = ""
+				} else {
+					found := false
+					for _, pkg := range d.Packages {
+						if pkg.Name == *body.Package {
+							applyPackage(u, pkg)
+							found = true
+						}
+					}
+					if !found {
+						return errors.New("package not found: " + *body.Package)
+					}
+				}
 			}
 			if err := validateLimits(u.DiskLimitMB, u.BandwidthLimitMB); err != nil {
 				return err

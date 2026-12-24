@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 //go:embed web
 var webFS embed.FS
@@ -277,6 +277,10 @@ func main() {
 	mux.HandleFunc("DELETE /api/email/forwarders/{id}", a.auth(a.handleDeleteForwarder))
 	mux.HandleFunc("GET /api/email/dns", a.auth(a.handleDNSRecords))
 	// Users + account + cron (v0.3)
+	mux.HandleFunc("GET /api/packages", a.auth(a.handleListPackages))
+	mux.HandleFunc("POST /api/packages", a.auth(a.handleCreatePackage))
+	mux.HandleFunc("PATCH /api/packages/{id}", a.auth(a.handleUpdatePackage))
+	mux.HandleFunc("DELETE /api/packages/{id}", a.auth(a.handleDeletePackage))
 	mux.HandleFunc("GET /api/users", a.auth(a.handleListUsers))
 	mux.HandleFunc("POST /api/users", a.auth(a.handleCreateUser))
 	mux.HandleFunc("PATCH /api/users/{username}", a.auth(a.handleUpdateUser))

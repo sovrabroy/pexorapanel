@@ -620,6 +620,10 @@ func (a *app) handleCreateFTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
+	if err := a.checkCountLimit(owner, "ftp"); err != nil {
+		writeError(w, 403, err.Error())
+		return
+	}
 	body.Username = strings.ToLower(strings.TrimSpace(body.Username))
 	if !ftpUserRe.MatchString(body.Username) {
 		writeError(w, 400, "FTP username must be lowercase letters/digits/._- starting with a letter")

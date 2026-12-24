@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.2.0",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.2.0/pexorapanel-v1.2.0-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.2.0 \u2014 cPanel-complete File Manager: new file/folder, copy, move, permissions, view, extract, compress, trash/restore, multi-select, search. Plus WHM-style split panels (user :2083, admin :2087), file editor, real admin terminal, premium redesign."
+  "version": "1.3.0",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.3.0",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.3.0/pexorapanel-v1.3.0-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.3.0 \u2014 WHM Packages (create/assign, disk/bandwidth/website/database/email/FTP limits enforced), everything auto-installs (phpMyAdmin, webmail, multi-PHP, BIND, vsftpd, ClamAV, Node, Python), cPanel-complete File Manager, split user/admin panels, file editor, real terminal."
 }
