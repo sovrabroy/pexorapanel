@@ -107,9 +107,12 @@ fi
 if [ "$FAMILY" = "rhel" ]; then
   log "Installing nginx, PHP-FPM, MariaDB, Redis, certbot, Postfix, Dovecot, OpenDKIM via dnf"
   run dnf install -y epel-release || true
+  # EPEL packages (opendkim needs libmemcached) require the CRB repo on EL9.
+  run_sh "/usr/bin/crb enable || dnf config-manager --set-enabled crb || true"
   run dnf install -y nginx php-fpm php-mysqlnd php-gd php-xml php-mbstring \
     mariadb-server redis certbot python3-certbot-nginx curl tar \
-    postfix dovecot opendkim
+    postfix dovecot
+  run dnf install -y opendkim || echo "WARNING: OpenDKIM install failed — panel and mail work without DKIM signing."
   if [ "$WITH_PHPMYADMIN" -eq 1 ]; then
     run dnf install -y phpmyadmin || echo "WARNING: phpMyAdmin install failed — panel works without it."
   fi
