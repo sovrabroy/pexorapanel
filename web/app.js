@@ -61,15 +61,57 @@ const NAV = [
 ];
 const ADMIN_ONLY = new Set(["users", "admin", "install", "terminal", "packages"]);
 function isAdmin() { return me && me.role === "admin"; }
+const ADMIN_NAV = [
+  ["⚙️", "Server Configuration", [["terminal","Terminal"],["install","One-Click Install"],["audit","Audit Log"],["account","Basic Setup / My Account"]]],
+  ["🌐", "Networking Setup", [["dns","DNS Zone Manager"],["ftp","FTP Accounts"],["websites","Domains / Websites"]]],
+  ["🛠️", "Service Configuration", [["admin","Service Manager"],["email","Mail Server"],["databases","MySQL / phpMyAdmin"],["ssl","AutoSSL / Security"]]],
+  ["⏻", "System Reboot", [["admin","Restart Services"]]],
+  ["💚", "Server Status", [["admin","Service Status"],["dashboard","Server Statistics"]]],
+  ["🩺", "System Health", [["scanner","Malware Scanner"],["backups","Backups"],["cron","Cron Jobs"]]],
+  ["👥", "Account Information", [["users","List Accounts"],["users","List Suspended Accounts"],["dashboard","Show Disk Usage"],["websites","List Subdomains"],["users","Show Accounts Over Quota"]]],
+  ["👤", "Account Functions", [["users","Create a New Account"],["users","Modify an Account"],["packages","Upgrade/Downgrade an Account"],["users","Password Modification"],["packages","Quota Modification"],["users","Manage Account Suspension"],["users","Terminate an Account"],["email","Email All Users"],["users","Force Password Change"]]],
+  ["📦", "Packages", [["packages","Add a Package"],["packages","Edit a Package"],["packages","Delete a Package"],["packages","Feature Manager"]]],
+  ["🚚", "Transfers", [["migration","Copy an Account (cPanel)"],["migration","Transfer Tool"]]],
+  ["🚀", "Software", [["apps","App Installer (Node/Python/Laravel)"],["websites","WordPress Installer"],["files","File Manager"]]],
+];
+let adminOpen = new Set(["Account Information", "Account Functions"]);
 function renderSidebar() {
-  $("#sidebar").innerHTML = NAV.map(([label, items]) => {
-    items = items.filter(([id]) => isAdmin() || !ADMIN_ONLY.has(id));
-    if (easy) items = items.filter(([id]) => id !== "terminal");
-    if (!items.length) return "";
-    return `<div class="side-label">${esc(label)}</div>` + items.map(([id, icon, name]) =>
-      `<button class="side-item ${screen === id ? "active" : ""}" data-screen="${id}">${icon} ${esc(t(name))}</button>`
-    ).join("");
-  }).join("") + `<div class="side-foot"><span class="free-badge">FREE</span> PexoraPanel v1.0<br>by PexoraHost</div>`;
+  if (me && me.panel === "admin") {
+    $("#sidebar").innerHTML = `
+      <div class="admin-brand"><span class="admin-logo">PX</span> PexoraPanel <span class="muted">Admin</span></div>
+      <div class="admin-expand"><button class="btn small" id="navExpand">Expand</button>
+      <button class="btn small" id="navCollapse">Collapse</button></div>
+      <input id="navSearch" class="admin-navsearch" placeholder="Search Tools (Ctrl /)">
+      <button class="side-item ${screen === "admin" ? "active" : ""}" data-screen="admin">🏠 Home</button>` +
+      ADMIN_NAV.map(([icon, label, items]) => `
+        <button class="side-group" data-group="${esc(label)}">${icon} ${esc(label)}
+          <span class="chev">${adminOpen.has(label) ? "⌄" : "›"}</span></button>` +
+        (adminOpen.has(label) ? items.map(([id, name]) =>
+          `<button class="side-sub" data-screen="${id}">${esc(name)}</button>`).join("") : "")
+      ).join("") +
+      `<div class="side-foot"><span class="free-badge">FREE</span> PexoraPanel<br>by PexoraHost</div>`;
+    document.querySelectorAll("[data-group]").forEach(b => b.onclick = () => {
+      adminOpen.has(b.dataset.group) ? adminOpen.delete(b.dataset.group) : adminOpen.add(b.dataset.group);
+      renderSidebar();
+    });
+    const ex = $("#navExpand"), co = $("#navCollapse"), se = $("#navSearch");
+    if (ex) ex.onclick = () => { adminOpen = new Set(ADMIN_NAV.map(x => x[1])); renderSidebar(); };
+    if (co) co.onclick = () => { adminOpen = new Set(); renderSidebar(); };
+    if (se) se.oninput = () => {
+      const q = se.value.toLowerCase();
+      document.querySelectorAll(".side-sub,.side-group").forEach(el =>
+        el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none");
+    };
+  } else {
+    $("#sidebar").innerHTML = NAV.map(([label, items]) => {
+      items = items.filter(([id]) => isAdmin() || !ADMIN_ONLY.has(id));
+      if (easy) items = items.filter(([id]) => id !== "terminal");
+      if (!items.length) return "";
+      return `<div class="side-label">${esc(label)}</div>` + items.map(([id, icon, name]) =>
+        `<button class="side-item ${screen === id ? "active" : ""}" data-screen="${id}">${icon} ${esc(t(name))}</button>`
+      ).join("");
+    }).join("") + `<div class="side-foot"><span class="free-badge">FREE</span> PexoraPanel<br>by PexoraHost</div>`;
+  }
   document.querySelectorAll("[data-screen]").forEach(b =>
     b.onclick = () => { go(b.dataset.screen); $("#sidebar").classList.remove("open"); });
 }

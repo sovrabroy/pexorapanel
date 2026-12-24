@@ -223,3 +223,16 @@ body.admin-mode .side-label{color:#7f96c9}
 .whm-card:hover{border-color:var(--accent);transform:translateY(-1px)}
 .whm-card.accent{border-left:4px solid #f97316}
 .whm-ico{font-size:22px;line-height:1.2}
+.admin-brand{font-size:19px;font-weight:700;color:#fff;padding:6px 10px 14px}
+.admin-logo{background:#f97316;color:#fff;border-radius:8px;padding:3px 7px;font-size:14px}
+.admin-expand{display:flex;gap:8px;padding:0 10px 10px}
+.admin-navsearch{width:calc(100% - 20px);margin:0 10px 12px;padding:9px 12px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff}
+.admin-navsearch::placeholder{color:#9db4e2}
+.side-group{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;
+  border:0;color:#dbe6ff;font:inherit;font-weight:600;padding:10px;cursor:pointer;text-align:left;border-radius:8px}
+.side-group:hover{background:rgba(255,255,255,.1)}
+.side-sub{display:block;width:100%;background:none;border:0;color:#b9c9ec;font:inherit;
+  padding:7px 10px 7px 34px;cursor:pointer;text-align:left;border-radius:8px;font-size:14px}
+.side-sub:hover{background:rgba(255,255,255,.1);color:#fff}
+.chev{color:#7f96c9}
