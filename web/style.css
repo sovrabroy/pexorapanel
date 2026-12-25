@@ -275,3 +275,41 @@ body.admin-mode .side-label{color:#7f96c9}
   pre.term{height:300px;font-size:12px}
   .toast{left:12px;right:12px;bottom:14px;text-align:center}
 }
+
+/* ===== Premium 3D login ===== */
+.login-wrap{position:relative;overflow:hidden;background:
+  radial-gradient(900px 500px at 15% 10%,rgba(16,185,129,.35),transparent 60%),
+  radial-gradient(800px 500px at 85% 90%,rgba(14,165,233,.30),transparent 60%),
+  linear-gradient(135deg,#04120d,#0a2e22 55%,#06231a)}
+.login-wrap::before,.login-wrap::after{content:"";position:absolute;border-radius:50%;
+  filter:blur(2px);opacity:.55;animation:float3d 9s ease-in-out infinite}
+.login-wrap::before{width:340px;height:340px;left:-90px;top:-90px;
+  background:radial-gradient(circle at 32% 30%,#a7f3d0,#059669 55%,#064e3b);
+  box-shadow:inset -28px -34px 60px rgba(0,0,0,.45),0 40px 80px rgba(0,0,0,.45)}
+.login-wrap::after{width:260px;height:260px;right:-70px;bottom:-70px;animation-delay:-4s;
+  background:radial-gradient(circle at 32% 30%,#bae6fd,#0284c7 55%,#0c4a6e);
+  box-shadow:inset -24px -30px 54px rgba(0,0,0,.45),0 36px 72px rgba(0,0,0,.45)}
+@keyframes float3d{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-26px) rotate(4deg)}}
+.login-card{position:relative;z-index:2;width:min(430px,calc(100vw - 32px));padding:40px 36px;
+  border-radius:26px;color:#ecfdf5;
+  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.06));
+  border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(22px) saturate(1.4);
+  box-shadow:0 50px 100px -20px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.45);
+  transform:perspective(1100px) rotateX(2deg);transition:transform .35s}
+.login-card:hover{transform:perspective(1100px) rotateX(0) translateY(-4px)}
+.login-card .logo{justify-content:center;font-size:30px;color:#fff}
+.login-card .logo-mark{width:52px;height:52px;font-size:28px;border-radius:16px;
+  background:linear-gradient(145deg,#34d399,#059669 60%,#065f46);
+  box-shadow:0 16px 32px rgba(5,150,105,.55),inset 0 2px 3px rgba(255,255,255,.6)}
+.login-card p{text-align:center;color:#a7f3d0}
+.login-card label{color:#d1fae5;font-weight:600}
+.login-card input{background:rgba(4,20,14,.55);border:1px solid rgba(167,243,208,.35);
+  color:#fff;border-radius:14px;padding:14px 16px;box-shadow:inset 0 3px 8px rgba(0,0,0,.45)}
+.login-card input:focus{outline:2px solid #34d399;border-color:#34d399}
+.login-card .btn.primary{width:100%;padding:15px;border-radius:14px;font-size:17px;border:0;
+  background:linear-gradient(180deg,#34d399,#059669 55%,#047857);color:#fff;
+  box-shadow:0 18px 36px -8px rgba(5,150,105,.75),inset 0 2px 2px rgba(255,255,255,.55);
+  transform:translateY(0);transition:.2s}
+.login-card .btn.primary:hover{transform:translateY(-2px);
+  box-shadow:0 24px 44px -8px rgba(5,150,105,.85),inset 0 2px 2px rgba(255,255,255,.55)}
+.login-card .btn.primary:active{transform:translateY(1px)}

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.4",
-  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.4",
-  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.4/pexorapanel-v1.4.4-linux-amd64.tar.gz",
-  "changelog": "PexoraPanel v1.4.4 \u2014 Admin Extras one-click: CloudLinux, LiteSpeed/OpenLiteSpeed, WHMCS, Imunify360, Softaculous, JetBackup, Redis, Memcached, Elasticsearch, ModSecurity, CSF, Node.js."
+  "version": "1.4.5",
+  "url": "https://github.com/sovrabroy/pexorapanel/releases/tag/v1.4.5",
+  "download": "https://github.com/sovrabroy/pexorapanel/releases/download/v1.4.5/pexorapanel-v1.4.5-linux-amd64.tar.gz",
+  "changelog": "PexoraPanel v1.4.5 \u2014 premium 3D glass login page with floating orbs."
 }
